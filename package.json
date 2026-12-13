@@ -1,0 +1,24 @@
+{
+  "name": "job-prepared-cv-linkedin-orchestrator",
+  "version": "1.0.0",
+  "description": "Standalone 2-Agent CV Analyzer & Live LinkedIn MCP Server Application",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "mcp": "node src/mcp/linkedin_mcp_server.mjs",
+    "test": "node tests/test_cv_linkedin.mjs",
+    "test:suite": "node --test tests/test_suite.mjs",
+    "eval:langsmith": "node evals/eval_langsmith.mjs",
+    "eval:search": "node evals/eval_web_search.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.30.0",
+    "@langchain/langgraph": "^0.2.74",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "langsmith": "^0.5.17"
+  }
+}

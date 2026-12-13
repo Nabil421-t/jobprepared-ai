@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobPrepared — Your AI Career Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --indigo: #4f46e5;
+      --indigo-hover: #4338ca;
+      --indigo-soft: #eef2ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --rose: #dc2626;
+      --rose-soft: #fef2f2;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 6px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Navigation */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--indigo);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .pill-emerald { background: var(--emerald-soft); color: var(--emerald); }
+    .pill-indigo { background: var(--indigo-soft); color: var(--indigo); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(217, 119, 6, 0.35); }
+    .pill-soft { background: var(--surface-soft); color: var(--text); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--indigo); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--indigo-hover); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-emerald:hover:not(:disabled) { background: #047857; }
+    .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-soft); }
+    .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 999px; }
+    .btn-danger-ghost { background: transparent; color: var(--rose); border-color: rgba(220, 38, 38, 0.25); }
+    .btn-danger-ghost:hover:not(:disabled) { background: var(--rose-soft); }
+
+    /* Main Container */
+    main {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 40px 24px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hero h1 {
+      font-size: clamp(26px, 4vw, 34px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+
+    .hero p {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 660px;
+    }
+
+    /* Composer Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .composer-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inputs-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .file-drop {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: var(--surface-soft);
+      border: 1px dashed #cbd5e1;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .file-drop:hover, .file-drop.has-file {
+      border-color: var(--indigo);
+      background: var(--indigo-soft);
+    }
+
+    .file-drop input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .file-drop-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-drop.has-file .file-drop-label { color: var(--indigo); font-weight: 600; }
+
+    .text-input {
+      width: 100%;
+      padding: 11px 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .text-input:focus {
+      background: var(--surface);
+      border-color: var(--indigo);
+    }
+
+    .prompt-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 10px 10px 16px;
+      background: var(--surface);
+      border: 1.5px solid rgba(79, 70, 229, 0.4);
+      border-radius: var(--radius-md);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .prompt-bar:focus-within {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    .prompt-bar input {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      background: transparent;
+    }
+
+    .quick-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .chip-btn:hover { background: var(--indigo-soft); border-color: rgba(79, 70, 229, 0.35); color: var(--indigo); }
+    .chip-btn.accent { background: var(--indigo-soft); color: var(--indigo); border-color: transparent; }
+
+    /* Loading & Status */
+    .status-banner {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: var(--radius-md);
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .status-banner.visible { display: flex; }
+    .status-banner.error { background: var(--rose-soft); color: var(--rose); }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(79, 70, 229, 0.25);
+      border-top-color: var(--indigo);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Results Area */
+    .results-section {
+      display: none;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .results-section.visible { display: flex; }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-header h2 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    /* Jobs Grid */
+    .jobs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .job-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .job-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .job-company { font-size: 13px; font-weight: 600; color: var(--indigo); }
+    .job-title { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.35; }
+    .job-meta { font-size: 13px; color: var(--muted); }
+
+    .tags-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .job-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .job-actions a { text-decoration: none; }
+
+    /* Next Steps Row */
+    .next-steps-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .action-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .action-card.approval {
+      background: var(--amber-soft);
+      border: 1.5px solid rgba(217, 119, 6, 0.4);
+    }
+
+    .action-card h3 { font-size: 16px; font-weight: 700; }
+    .action-card p { font-size: 13.5px; color: var(--muted); }
+    .action-card.approval p { color: var(--text); }
+
+    /* Skill Gap & Roadmap Card */
+    .coverage-bar-track {
+      height: 8px;
+      background: var(--surface-soft);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .coverage-bar-fill {
+      height: 100%;
+      background: var(--emerald);
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+
+    .roadmap-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .roadmap-week {
+      background: var(--surface-soft);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .roadmap-week h4 { font-size: 14px; font-weight: 600; color: var(--text); }
+    .roadmap-week ul { padding-left: 18px; font-size: 13px; color: var(--muted); }
+    .roadmap-project {
+      font-size: 12.5px;
+      color: var(--indigo);
+      font-weight: 500;
+      margin-top: 4px;
+    }
+
+    /* Assistant Answer Card */
+    .answer-body {
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .answer-body h3 { margin: 14px 0 6px; font-size: 16px; }
+    .answer-body a { color: var(--indigo); text-decoration: underline; }
+    .answer-body ul { padding-left: 20px; margin: 6px 0; }
+
+    /* Native Modal Dialogs */
+    dialog {
+      margin: auto;
+      width: min(540px, calc(100vw - 32px));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 0;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+    }
+
+    .modal-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-header h3 { font-size: 16px; font-weight: 700; }
+
+    .modal-body {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+
+    .modal-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    textarea.msg-editor {
+      width: 100%;
+      min-height: 120px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea.msg-editor:focus { border-color: var(--indigo); }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 760px) {
+      .inputs-row, .jobs-grid, .next-steps-grid { grid-template-columns: 1fr; }
+      .prompt-bar { flex-direction: column; align-items: stretch; padding: 12px; }
+      .nav-inner { padding: 12px 16px; }
+      main { padding: 28px 16px 56px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">JP</span>
+        <span>JobPrepared</span>
+      </a>
+      <div class="nav-actions">
+        <span id="memory-status-pill" class="pill pill-soft">No Saved Profile Yet</span>
+        <button type="button" id="open-profile-btn" class="btn btn-outline btn-sm">
+          My Profile &amp; Interests
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Find your next role, effortlessly.</h1>
+      <p>
+        Upload your CV once or ask any career question — we match live LinkedIn jobs, spot skill gaps,
+        build your learning plan, and draft HR outreach for your approval.
+      </p>
+    </section>
+
+    <!-- Unified User-Friendly Input Card -->
+    <section class="card">
+      <form id="career-form" class="composer-form">
+        <div class="inputs-row">
+          <label class="file-drop" id="cv-drop-zone">
+            <span class="file-drop-label" id="cv-file-label">
+              Upload CV (PDF / DOCX / TXT) — optional if saved
+            </span>
+            <span class="pill pill-soft">Browse</span>
+            <input type="file" id="cv-file-input" accept=".pdf,.docx,.txt,.md" />
+          </label>
+
+          <input
+            type="text"
+            id="linkedin-input"
+            class="text-input"
+            placeholder="LinkedIn username or profile URL (optional)"
+            aria-label="LinkedIn username or profile URL"
+          />
+        </div>
+
+        <div class="prompt-bar">
+          <input
+            type="text"
+            id="intention-input"
+            placeholder="What are you looking for? e.g. Remote Backend Engineer jobs, skill gaps, or career advice..."
+            aria-label="Your career request"
+            required
+          />
+          <button type="submit" id="submit-btn" class="btn btn-primary">
+            Find Matches
+          </button>
+        </div>
+
+        <details id="jd-details" style="margin-top: 2px;">
+          <summary style="cursor:pointer; font-size:13px; font-weight:500; color:var(--indigo); user-select:none;">
+            + Paste a Job Description to check your exact Skill Gaps (optional)
+          </summary>
+          <div style="margin-top:10px;">
+            <textarea
+              id="jd-input"
+              class="msg-editor"
+              style="min-height:96px;"
+              placeholder="Paste any job description here — we'll extract its required skills and compare them directly against your saved profile or CV..."
+              aria-label="Job Description"
+            ></textarea>
+          </div>
+        </details>
+
+        <div class="quick-chips">
+          <button type="button" class="chip-btn accent" data-prompt="Show my matching LinkedIn job feed based on my saved skills and interests">
+            Use Saved Memory Feed
+          </button>
+          <button type="button" class="chip-btn" data-prompt="Find matching jobs for my profile and show my skill gaps">
+            Check My Skill Gaps
+          </button>
+          <button type="button" class="chip-btn" data-prompt="Give me 5 practical tips to prepare for a Backend Software Engineer interview">
+            Interview Prep Advice
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Friendly Status / Error Banner -->
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+      <div class="spinner" id="status-spinner"></div>
+      <span id="status-text">Finding the best matches for you...</span>
+    </div>
+
+    <!-- Clean Results Area -->
+    <section id="results-section" class="results-section">
+      <!-- Matched Jobs Feed -->
+      <div id="jobs-block" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
+        <div class="section-header">
+          <h2>Matched Jobs For You</h2>
+          <span class="pill pill-emerald" id="jobs-count-pill">Live LinkedIn Results</span>
+        </div>
+        <div id="jobs-grid" class="jobs-grid"></div>
+      </div>
+
+      <!-- Progressive Next Steps (Skill Gaps & HR Outreach) -->
+      <div id="next-steps-block" class="next-steps-grid hidden">
+        <div class="action-card">
+          <div class="job-card-top">
+            <h3>Skill Gap Check</h3>
+            <span class="pill pill-indigo" id="gap-badge">Optional</span>
+          </div>
+          <p id="gap-preview-text">
+            See which skills from these matched jobs you already have and what to learn next.
+          </p>
+          <div id="gap-details-container" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="coverage-bar-track">
+              <div id="coverage-fill" class="coverage-bar-fill" style="width: 0%;"></div>
+            </div>
+            <div id="missing-skills-tags" class="tags-wrap"></div>
+          </div>
+          <div class="job-actions">
+            <button type="button" id="check-gaps-btn" class="btn btn-primary btn-sm">
+              Check Skill Gaps
+            </button>
+            <button type="button" id="build-plan-btn" class="btn btn-emerald btn-sm hidden">
+              Build Improvement Plan
+            </button>
+          </div>
+        </div>
+
+        <div class="action-card approval">
+          <div class="job-card-top">
+            <h3>Reach Out to HR</h3>
+            <span class="pill pill-amber">Requires Your Approval</span>
+          </div>
+          <p>
+            We can draft a personalized LinkedIn message for the top matching company's recruiter.
+            Nothing is ever sent until you review and approve it.
+          </p>
+          <div class="job-actions">
+            <button type="button" id="draft-hr-btn" class="btn btn-emerald btn-sm">
+              Draft HR Message
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Personalized Improvement Roadmap -->
+      <div id="roadmap-block" class="card hidden">
+        <div class="section-header" style="margin-bottom:12px;">
+          <h2 id="roadmap-title">Your Personalized Learning Plan</h2>
+          <span class="pill pill-indigo" id="roadmap-level-pill">Tailored Roadmap</span>
+        </div>
+        <p id="roadmap-summary" style="font-size:14px; color:var(--muted); margin-bottom:12px;"></p>
+        <div id="roadmap-list" class="roadmap-list"></div>
+      </div>
+
+      <!-- Assistant Summary / Direct Answer -->
+      <div id="answer-block" class="card hidden">
+        <div class="section-header" style="margin-bottom:12px;">
+          <h2 id="answer-title">Summary &amp; Recommendations</h2>
+          <span class="pill pill-soft" id="answer-badge">Assistant</span>
+        </div>
+        <div id="answer-body" class="answer-body"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Saved Profile & Interests Modal (Long-Term Memory) -->
+  <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+    <div class="modal-header">
+      <h3 id="profile-dialog-title">My Saved Profile &amp; Interests</h3>
+      <button type="button" class="btn btn-outline btn-sm" id="close-profile-btn">Close</button>
+    </div>
+    <div class="modal-body">
+      <p id="saved-profile-summary" style="font-size:13.5px; color:var(--muted);">
+        Upload your CV once and we'll remember your skills and interests so you don't have to upload it again.
+      </p>
+      <div>
+        <span class="field-label">Saved Skills</span>
+        <div id="saved-skills-list" class="tags-wrap"></div>
+      </div>
+      <div>
+        <label class="field-label" for="interests-input">Your Interests (comma separated)</label>
+        <input
+          type="text"
+          id="interests-input"
+          class="text-input"
+          placeholder="e.g. Remote Work, Backend Engineering, AI Agents"
+        />
+      </div>
+      <div>
+        <label class="field-label" for="location-input">Preferred Location</label>
+        <input
+          type="text"
+          id="location-input"
+          class="text-input"
+          placeholder="e.g. Dhaka, Bangladesh or Remote"
+        />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" id="clear-memory-btn" class="btn btn-danger-ghost btn-sm">Clear Saved Profile</button>
+      <button type="button" id="save-interests-btn" class="btn btn-primary btn-sm">Save Preferences</button>
+    </div>
+  </dialog>
+
+  <!-- Human-in-the-Loop HR Message Approval Modal -->
+  <dialog id="approval-dialog" aria-labelledby="approval-dialog-title">
+    <div class="modal-header">
+      <h3 id="approval-dialog-title">Approve HR Message</h3>
+      <span class="pill pill-amber">Human Approval Required</span>
+    </div>
+    <div class="modal-body">
+      <p id="approval-recipient" style="font-size:13.5px; color:var(--muted);"></p>
+      <div>
+        <label class="field-label" for="approval-message-editor">Message Preview (you can edit before sending)</label>
+        <textarea id="approval-message-editor" class="msg-editor"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" id="reject-hr-btn" class="btn btn-outline btn-sm">Cancel</button>
+      <button type="button" id="approve-hr-btn" class="btn btn-emerald btn-sm">Approve &amp; Send</button>
+    </div>
+  </dialog>
+
+  <script>
+    const API_BASE = window.location.origin.startsWith("http") ? "" : "http://localhost:3002";
+    const USER_ID = "default_user";
+    const SESSION_ID = "web_session_" + (sessionStorage.getItem("jp_sid") || (() => {
+      const id = String(Date.now());
+      sessionStorage.setItem("jp_sid", id);
+      return id;
+    })());
+
+    // State
+    let selectedFileBase64 = "";
+    let selectedFileName = "";
+    let selectedMimeType = "";
+    let lastMatchedJobs = [];
+    let lastUserIntention = "";
+    let pendingHrJob = null;
+
+    // DOM refs
+    const form = document.getElementById("career-form");
+    const cvInput = document.getElementById("cv-file-input");
+    const cvDropZone = document.getElementById("cv-drop-zone");
+    const cvFileLabel = document.getElementById("cv-file-label");
+    const linkedinInput = document.getElementById("linkedin-input");
+    const jdInput = document.getElementById("jd-input");
+    const intentionInput = document.getElementById("intention-input");
+    const submitBtn = document.getElementById("submit-btn");
+
+    const statusBanner = document.getElementById("status-banner");
+    const statusSpinner = document.getElementById("status-spinner");
+    const statusText = document.getElementById("status-text");
+
+    const resultsSection = document.getElementById("results-section");
+    const jobsBlock = document.getElementById("jobs-block");
+    const jobsGrid = document.getElementById("jobs-grid");
+    const jobsCountPill = document.getElementById("jobs-count-pill");
+    const nextStepsBlock = document.getElementById("next-steps-block");
+
+    const gapBadge = document.getElementById("gap-badge");
+    const gapPreviewText = document.getElementById("gap-preview-text");
+    const gapDetailsContainer = document.getElementById("gap-details-container");
+    const coverageFill = document.getElementById("coverage-fill");
+    const missingSkillsTags = document.getElementById("missing-skills-tags");
+    const checkGapsBtn = document.getElementById("check-gaps-btn");
+    const buildPlanBtn = document.getElementById("build-plan-btn");
+
+    const roadmapBlock = document.getElementById("roadmap-block");
+    const roadmapTitle = document.getElementById("roadmap-title");
+    const roadmapLevelPill = document.getElementById("roadmap-level-pill");
+    const roadmapSummary = document.getElementById("roadmap-summary");
+    const roadmapList = document.getElementById("roadmap-list");
+
+    const answerBlock = document.getElementById("answer-block");
+    const answerTitle = document.getElementById("answer-title");
+    const answerBadge = document.getElementById("answer-badge");
+    const answerBody = document.getElementById("answer-body");
+
+    const memoryStatusPill = document.getElementById("memory-status-pill");
+    const profileDialog = document.getElementById("profile-dialog");
+    const approvalDialog = document.getElementById("approval-dialog");
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatSimpleMarkdown(md) {
+      let safe = escapeHtml(md);
+      safe = safe.replace(/^###\s+(.+)$/gm, "<h3>$1</h3>");
+      safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return safe;
+    }
+
+    function setStatus(message, { loading = false, isError = false } = {}) {
+      statusBanner.classList.add("visible");
+      statusBanner.classList.toggle("error", isError);
+      statusSpinner.classList.toggle("hidden", !loading);
+      statusText.textContent = message;
+    }
+
+    function hideStatus() {
+      statusBanner.classList.remove("visible");
+    }
+
+    // Load saved Long-Term Memory on startup
+    async function refreshMemoryUI() {
+      try {
+        const res = await fetch(`${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const lt = data.long_term;
+
+        const skillsContainer = document.getElementById("saved-skills-list");
+        const summaryEl = document.getElementById("saved-profile-summary");
+        const interestsInput = document.getElementById("interests-input");
+        const locationInput = document.getElementById("location-input");
+
+        if (lt && (lt.skills?.length || lt.profile_summary)) {
+          memoryStatusPill.textContent = "Saved Profile Ready";
+          memoryStatusPill.className = "pill pill-emerald";
+          summaryEl.textContent = lt.profile_summary || `Saved profile for ${lt.user_info?.full_name || "you"}.`;
+          skillsContainer.innerHTML = (lt.skills || [])
+            .map((s) => `<span class="pill pill-soft">${escapeHtml(s)}</span>`)
+            .join("") || '<span class="pill pill-soft">No skills saved yet</span>';
+          interestsInput.value = (lt.interests || []).join(", ");
+          locationInput.value = lt.user_info?.location || "";
+        } else {
+          memoryStatusPill.textContent = "No Saved Profile Yet";
+          memoryStatusPill.className = "pill pill-soft";
+          summaryEl.textContent = "Upload your CV once and we'll remember your skills and interests so you don't have to upload it again.";
+          skillsContainer.innerHTML = '<span class="pill pill-soft">Upload a CV to save skills</span>';
+        }
+      } catch (_) {}
+    }
+
+    // Handle CV upload
+    cvInput.addEventListener("change", () => {
+      const file = cvInput.files?.[0];
+      if (!file) {
+        selectedFileBase64 = "";
+        selectedFileName = "";
+        selectedMimeType = "";
+        cvDropZone.classList.remove("has-file");
+        cvFileLabel.textContent = "Upload CV (PDF / DOCX / TXT) — optional if saved";
+        return;
+      }
+      selectedFileName = file.name;
+      selectedMimeType = file.type || "application/pdf";
+      cvFileLabel.textContent = `Selected: ${file.name}`;
+      cvDropZone.classList.add("has-file");
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        selectedFileBase64 = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Quick suggestion chips
+    document.querySelectorAll(".chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        intentionInput.value = btn.dataset.prompt || "";
+        form.requestSubmit();
+      });
+    });
+
+    function renderJobs(jobs) {
+      lastMatchedJobs = jobs || [];
+      if (!lastMatchedJobs.length) {
+        jobsBlock.classList.add("hidden");
+        nextStepsBlock.classList.add("hidden");
+        return;
+      }
+
+      jobsBlock.classList.remove("hidden");
+      nextStepsBlock.classList.remove("hidden");
+      jobsCountPill.textContent = `${lastMatchedJobs.length} Live LinkedIn Matches`;
+
+      jobsGrid.innerHTML = lastMatchedJobs.slice(0, 6).map((job, idx) => {
+        const skills = (job.matched_cv_skills || job.required_skills || []).slice(0, 4);
+        const score = job.match_score ? Math.min(98, Math.max(65, 60 + job.match_score * 3)) : 85;
+        return `
+          <article class="job-card">
+            <div class="job-card-top">
+              <span class="job-company">${escapeHtml(job.company || "Company")}</span>
+              <span class="pill pill-emerald">${score}% Match</span>
+            </div>
+            <h3 class="job-title">${escapeHtml(job.title || "Open Role")}</h3>
+            <p class="job-meta">${escapeHtml(job.location || "Remote")} ${job.posted ? `• ${escapeHtml(job.posted)}` : ""}</p>
+            <div class="tags-wrap">
+              ${skills.map((s) => `<span class="pill pill-soft">${escapeHtml(s)}</span>`).join("")}
+            </div>
+            <div class="job-actions">
+              <a href="${escapeHtml(job.url || "#")}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                View on LinkedIn
+              </a>
+              <button type="button" class="btn btn-outline btn-sm draft-job-hr-btn" data-job-idx="${idx}">
+                Draft HR Message
+              </button>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      jobsGrid.querySelectorAll(".draft-job-hr-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.jobIdx || 0);
+          openHrApprovalModal(lastMatchedJobs[idx]);
+        });
+      });
+    }
+
+    function renderSkillGaps(gaps) {
+      if (!gaps) return;
+      gapDetailsContainer.classList.remove("hidden");
+      buildPlanBtn.classList.remove("hidden");
+      const pct = gaps.coverage_pct ?? 100;
+      gapBadge.textContent = `${pct}% Match`;
+      coverageFill.style.width = `${pct}%`;
+
+      const missing = gaps.top_missing_skills || [];
+      if (missing.length === 0) {
+        gapPreviewText.textContent = "Great news — your skills already cover the key requirements for these roles!";
+        missingSkillsTags.innerHTML = '<span class="pill pill-emerald">No Major Gaps Found</span>';
+      } else {
+        gapPreviewText.textContent = `You match ${pct}% of required skills. Top skills to add next:`;
+        missingSkillsTags.innerHTML = missing
+          .slice(0, 6)
+          .map((m) => `<span class="pill pill-rose">${escapeHtml(m.skill)} (${m.demand_count})</span>`)
+          .join("");
+      }
+    }
+
+    function renderRoadmap(plan) {
+      if (!plan) return;
+      roadmapBlock.classList.remove("hidden");
+      roadmapTitle.textContent = `${plan.estimated_weeks || 2}-Week Learning Plan for ${plan.target_role || "Your Target Role"}`;
+      roadmapLevelPill.textContent = `${(plan.gap_level || "tailored").toUpperCase()} GAP`;
+      roadmapSummary.textContent = plan.strategy_summary || "";
+      roadmapList.innerHTML = (plan.weekly_roadmap || []).map((w) => `
+        <div class="roadmap-week">
+          <h4>Week ${w.week}: ${escapeHtml(w.focus_skill)}</h4>
+          <ul>
+            ${(w.action_items || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
+          </ul>
+          ${w.mini_project ? `<div class="roadmap-project">Mini-Project: ${escapeHtml(w.mini_project)}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    async function callOrchestrator(extraFlags = {}) {
+      const intention = intentionInput.value.trim() || lastUserIntention || "Find matching jobs for my profile";
+      lastUserIntention = intention;
+
+      submitBtn.disabled = true;
+      setStatus("Working on your request...", { loading: true });
+
+      try {
+        const res = await fetch(`${API_BASE}/api/orchestrator/cv-linkedin`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: USER_ID,
+            session_id: SESSION_ID,
+            file_base64: selectedFileBase64 || undefined,
+            filename: selectedFileName || undefined,
+            mime_type: selectedMimeType || undefined,
+            linkedin_username: linkedinInput.value.trim() || undefined,
+            job_description: jdInput.value.trim() || undefined,
+            intention,
+            ...extraFlags,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Something went wrong. Please try again.");
+        }
+
+        hideStatus();
+        resultsSection.classList.add("visible");
+
+        // Extract jobs from tool outputs or graph_state
+        const jobsFromState = data.graph_state?.matched_jobs || [];
+        const jobsFromTools = (data.agent2_linkedin_mcp?.raw_tool_outputs || [])
+          .filter((t) => t.tool === "search_jobs")
+          .flatMap((t) => t.output?.jobs || []);
+        const jobs = jobsFromState.length > 0 ? jobsFromState : jobsFromTools;
+
+        renderJobs(jobs);
+
+        if (data.graph_state?.skill_gaps) {
+          renderSkillGaps(data.graph_state.skill_gaps);
+        }
+        if (data.graph_state?.improvement_plan) {
+          renderRoadmap(data.graph_state.improvement_plan);
+        }
+
+        if (data.final_reply) {
+          answerBlock.classList.remove("hidden");
+          const intentType = data.intent_analysis?.intent || "career";
+          answerTitle.textContent =
+            intentType === "direct" ? "Answer" : intentType === "research" ? "Research Summary" : "Career Summary";
+          answerBadge.textContent =
+            data.memory?.long_term_used ? "Using Saved Profile" : intentType === "direct" ? "Direct Answer" : "Personalized";
+          answerBody.innerHTML = formatSimpleMarkdown(data.final_reply);
+        }
+
+        await refreshMemoryUI();
+        return data;
+      } catch (err) {
+        setStatus(err.message, { loading: false, isError: true });
+        return null;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      gapDetailsContainer.classList.add("hidden");
+      buildPlanBtn.classList.add("hidden");
+      roadmapBlock.classList.add("hidden");
+      await callOrchestrator();
+    });
+
+    // Progressive Skill Gap & Improvement Plan actions
+    checkGapsBtn.addEventListener("click", async () => {
+      checkGapsBtn.disabled = true;
+      await callOrchestrator({ wants_gap_analysis: true });
+      checkGapsBtn.disabled = false;
+    });
+
+    buildPlanBtn.addEventListener("click", async () => {
+      buildPlanBtn.disabled = true;
+      await callOrchestrator({ wants_gap_analysis: true, wants_improvement_plan: true });
+      buildPlanBtn.disabled = false;
+    });
+
+    // HR Message Approval Modal (Human-in-the-Loop)
+    function openHrApprovalModal(job) {
+      pendingHrJob = job || lastMatchedJobs[0] || {};
+      const recipient = `${pendingHrJob.company || "Hiring Team"} Recruiter`;
+      const role = pendingHrJob.title || "the open engineering role";
+      document.getElementById("approval-recipient").textContent = `To: ${recipient} — regarding "${role}"`;
+      document.getElementById("approval-message-editor").value =
+        `Hi there, I noticed the ${role} opening at ${pendingHrJob.company || "your company"}. My background aligns closely with the role's stack, and I'd love to connect and share my profile!`;
+      approvalDialog.showModal();
+    }
+
+    document.getElementById("draft-hr-btn").addEventListener("click", () => openHrApprovalModal(lastMatchedJobs[0]));
+    document.getElementById("reject-hr-btn").addEventListener("click", () => approvalDialog.close());
+
+    document.getElementById("approve-hr-btn").addEventListener("click", async () => {
+      approvalDialog.close();
+      setStatus("Sending your approved message to HR...", { loading: true });
+      const res = await callOrchestrator({ wants_hr_outreach: true, hr_message_approved: true });
+      if (res) {
+        setStatus("Your HR outreach message has been approved and sent!", { loading: false });
+      }
+    });
+
+    // Profile & Memory Modal
+    document.getElementById("open-profile-btn").addEventListener("click", async () => {
+      await refreshMemoryUI();
+      profileDialog.showModal();
+    });
+    document.getElementById("close-profile-btn").addEventListener("click", () => profileDialog.close());
+
+    document.getElementById("save-interests-btn").addEventListener("click", async () => {
+      const interests = document.getElementById("interests-input").value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const location = document.getElementById("location-input").value.trim();
+      await fetch(`${API_BASE}/api/orchestrator/memory/interests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, interests, location }),
+      });
+      await refreshMemoryUI();
+      profileDialog.close();
+    });
+
+    document.getElementById("clear-memory-btn").addEventListener("click", async () => {
+      await fetch(`${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}&scope=all`, {
+        method: "DELETE",
+      });
+      await refreshMemoryUI();
+      profileDialog.close();
+    });
+
+    // Initialize saved memory badge on load
+    refreshMemoryUI();
+  </script>
+</body>
+</html>

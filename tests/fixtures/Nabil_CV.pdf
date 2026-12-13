@@ -1,0 +1,60 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1636 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+15 TL
+(Mahmudul Hasan Nabil) Tj T*
+(Dhaka, Bangladesh | nabil@example.com | +8801700000000) Tj T*
+(https://linkedin.com/in/nabil | https://github.com/nabil) Tj T*
+() Tj T*
+(PROFESSIONAL SUMMARY) Tj T*
+(Backend & Agentic AI Software Engineer specializing in Multi-Agent Orchestration \(DAG & LangGraph\),) Tj T*
+(Model Context Protocol \(MCP\) servers, and High-Concurrency Distributed Systems with Node.js, Express,) Tj T*
+(Python, FastAPI, PostgreSQL, Redis, Kafka, and Docker. Reduced multi-agent latency by 92% \(37.9s to 2.95s\).) Tj T*
+() Tj T*
+(TECHNICAL SKILLS) Tj T*
+(Languages: Python, TypeScript, JavaScript, SQL, C++, Bash) Tj T*
+(Frameworks & AI: Node.js, Express, FastAPI, React, Next.js, LangChain, LangGraph, FastMCP, MCP, RAG) Tj T*
+(Databases & Messaging: PostgreSQL, Prisma, MySQL, MongoDB, Redis, Kafka, Qdrant) Tj T*
+(Cloud & DevOps: Docker, Kubernetes, AWS, GitHub Actions, CI/CD, Linux, Nginx) Tj T*
+() Tj T*
+(EXPERIENCE & PROJECTS) Tj T*
+(Backend & Agentic AI Engineer \(2024 - Present\)) Tj T*
+(- Architected 6 Model Context Protocol \(MCP\) servers \(Gmail, Google Drive, Classroom, Cinema, Razorpay, LinkedIn\).) Tj T*
+(- Built Dynamic Multi-Domain Topological DAG Orchestrator and 4-Stage Role-Based Governance Pipeline.) Tj T*
+(- Implemented OAuth 2.1 PKCE authentication, Mem0 persistent agent memory, and LangSmith observability.) Tj T*
+(- Engineered High-Concurrency Seat Booking system using Redis Distributed Locks, PostgreSQL, and Kafka queues.) Tj T*
+() Tj T*
+(EDUCATION) Tj T*
+(B.Sc. in Computer Science and Engineering \(CSE\), Metropolitan University \(CGPA: 3.85\)) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001929 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1999
+%%EOF
