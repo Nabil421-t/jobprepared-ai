@@ -1000,26 +1000,94 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     if (name === "get_person_profile") {
-        const username = String(args.linkedin_username || "").replace(/^@/, "");
+        const rawInput = String(args.linkedin_username || "").trim();
+        const urlMatch = rawInput.match(/linkedin\.com\/in\/([^/?#]+)/i);
+        const username = (urlMatch ? urlMatch[1] : rawInput).replace(/^@/, "").replace(/\/+$/, "");
+
         const allPeople = LINKEDIN_COMPANIES_DB.flatMap((c) =>
             c.employees.map((e) => ({ ...e, company: c.name }))
         );
-        const person = allPeople.find((p) => p.username === username) || {
-            name: username,
+        const knownPerson = allPeople.find((p) => p.username.toLowerCase() === username.toLowerCase());
+        if (knownPerson) {
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            url: `https://www.linkedin.com/in/${knownPerson.username}/`,
+                            profile: knownPerson,
+                            sections: {
+                                main: `${knownPerson.name} — ${knownPerson.title} at ${knownPerson.company} (${knownPerson.location})`,
+                            },
+                        }),
+                    },
+                ],
+            };
+        }
+
+        // Attempt live public LinkedIn profile metadata fetch (never fabricate fake titles if auth-gated)
+        const profileUrl = `https://www.linkedin.com/in/${encodeURIComponent(username)}/`;
+        const humanNameFromSlug = username
+            .replace(/-[a-f0-9]{6,}$/i, "")
+            .split(/[-_]+/)
+            .filter(Boolean)
+            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+            .join(" ");
+
+        let livePerson = {
+            name: humanNameFromSlug || username,
             username,
-            title: "Technical Recruiter & Talent Acquisition Lead",
-            company: "Tech Enterprise",
-            location: "Dhaka / Remote",
+            title: "",
+            company: "",
+            location: "",
+            skills: [],
+            public_profile_gated: true,
         };
+
+        try {
+            const resp = await fetch(profileUrl, {
+                headers: {
+                    "User-Agent":
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                    Accept: "text/html,application/xhtml+xml",
+                },
+                redirect: "follow",
+            });
+            if (resp.ok) {
+                const html = await resp.text();
+                const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] || "";
+                const ogDesc = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] || "";
+                if (ogTitle && !/sign up|log in|join linkedin/i.test(ogTitle)) {
+                    // Format is typically "Full Name - Headline - Company | LinkedIn"
+                    const cleaned = ogTitle.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
+                    const parts = cleaned.split(/\s+-\s+/);
+                    livePerson = {
+                        name: parts[0]?.trim() || humanNameFromSlug || username,
+                        username,
+                        title: parts[1]?.trim() || "",
+                        company: parts[2]?.trim() || "",
+                        location: "",
+                        summary: ogDesc.slice(0, 300),
+                        skills: [],
+                        public_profile_gated: false,
+                    };
+                }
+            }
+        } catch (_) {
+            // Auth-wall or network block — keep clean non-fabricated metadata
+        }
+
         return {
             content: [
                 {
                     type: "text",
                     text: JSON.stringify({
-                        url: `https://www.linkedin.com/in/${person.username}/`,
-                        profile: person,
+                        url: profileUrl,
+                        profile: livePerson,
                         sections: {
-                            main: `${person.name} — ${person.title} at ${person.company} (${person.location})`,
+                            main: livePerson.title
+                                ? `${livePerson.name} — ${livePerson.title}${livePerson.company ? ` at ${livePerson.company}` : ""}`
+                                : `${livePerson.name} (${profileUrl})`,
                         },
                     }),
                 },

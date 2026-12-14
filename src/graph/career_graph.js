@@ -49,6 +49,7 @@ import {
 import {
     jobSearchTool,
     jdAnalyzerTool,
+    extractLinkedInJobId,
     gapFindTool,
     improvementPlanTool,
     draftHrMessageTool,
@@ -57,6 +58,7 @@ import {
     sendMessageTool,
     ragWebSearchTool,
     responseTool,
+    synthesizeResponseTool,
 } from "./state_tools.js";
 import {
     getShortTermMemory,
@@ -84,7 +86,10 @@ const DEFAULT_INTENTION =
     "Find matching LinkedIn jobs, target companies, and HR recruiters for my CV skills.";
 
 const CV_ONLY_REGEX =
-    /\b(only\s+(analyze|extract|parse|summarize|review)\s+(my\s+)?(cv|resume)|just\s+(analyze|extract|parse|summarize|review)\s+(my\s+)?(cv|resume))\b/i;
+    /\b((?:only|just)\s+(?:analyze|extract|parse|summarize|review)\s+(?:my\s+)?(?:cv|resume|profile)|(?:find|list|show|what\s+are|extract|summarize|analyze|review)\s+(?:all\s+)?my\s+(?:technical\s+|core\s+)?(?:skills?|cv|resume|strengths?|target\s+roles?|profile))\b/i;
+
+const EXPLICIT_JOB_SEARCH_REGEX =
+    /\b(jobs?|roles?|openings?|positions?|vacanc|hiring|feed|matches|recruiter|hr\b|apply)\b/i;
 
 const CAREER_LINKEDIN_REGEX =
     /\b(linkedin|find\s+jobs?|search\s+jobs?|matching\s+(jobs?|feed)|my\s+(feed|jobs?|matches)|job\s+(opening|listing|posting|match|search|feed)|recruiter|recruiters|hr\b|hiring\s+post|company\s+(profile|employees)|connect\s+with|send\s+message|apply\s+url|job_id|job\s+details|skill\s+gap|improvement\s+plan)\b/i;
@@ -454,6 +459,8 @@ async function routerNode(state) {
     const hasNewCV = Boolean(state.cv_input?.cvText || state.cv_input?.filePath || state.cv_input?.fileBase64);
     const hasNewLinkedIn = Boolean(state.linkedin_username);
     const hasPastedJD = Boolean(String(state.job_description || "").trim());
+    const linkedInJobId = extractLinkedInJobId(`${state.job_description || ""} ${query}`);
+    const hasTargetJD = hasPastedJD || Boolean(linkedInJobId);
     const savedLongTerm = getLongTermProfile(state.user_id);
 
     const hydratedProfile =
@@ -472,7 +479,11 @@ async function routerNode(state) {
         };
     }
 
-    if (/\b(study\s+plan|improvement\s+plan|learning\s+plan|roadmap)\b/i.test(query) || state.wants_improvement_plan) {
+    const explicitlyAskedStudyPlan = /\b(study\s+plan|improvement\s+plan|learning\s+plan|roadmap)\b/i.test(query);
+    if (
+        (explicitlyAskedStudyPlan && (!hasTargetJD || state.parsed_jd)) ||
+        (state.wants_improvement_plan && (Boolean(state.skill_gaps) || !hasTargetJD))
+    ) {
         return {
             step_count: nextStep,
             active_worker: "jobs",
@@ -483,19 +494,8 @@ async function routerNode(state) {
         };
     }
 
-    if (/\b(skill\s+gap|find\s+gap|check\s+gap|show\s+gap)\b/i.test(query)) {
-        return {
-            step_count: nextStep,
-            active_worker: "jobs",
-            sub_task: hasPastedJD && !state.parsed_jd ? "jd_gap" : "gap_find",
-            intent: "career",
-            ...(hydratedProfile ? { merged_profile: hydratedProfile } : {}),
-            trace: [{ node: "router", step: nextStep, worker: "jobs", sub_task: "gap_find" }],
-        };
-    }
-
-    if (hasPastedJD && !state.parsed_jd) {
-        // If user uploaded CV along with JD, parse profile first; otherwise go straight to jobs/jd_gap
+    if (hasTargetJD && !state.parsed_jd) {
+        // If user uploaded CV along with JD or LinkedIn Job URL, parse profile first; otherwise go straight to jobs/jd_gap
         if ((hasNewCV || hasNewLinkedIn) && !state.merged_profile) {
             return {
                 step_count: nextStep,
@@ -515,15 +515,40 @@ async function routerNode(state) {
         };
     }
 
+    if (/\b(skill\s+gap|find\s+gap|check\s+gap|show\s+gap|gap\s+between)\b/i.test(query)) {
+        return {
+            step_count: nextStep,
+            active_worker: "jobs",
+            sub_task: "gap_find",
+            intent: "career",
+            ...(hydratedProfile ? { merged_profile: hydratedProfile } : {}),
+            trace: [{ node: "router", step: nextStep, worker: "jobs", sub_task: "gap_find" }],
+        };
+    }
+
     // New CV or LinkedIn URL provided and not yet merged -> profile worker
     if ((hasNewCV || hasNewLinkedIn) && !state.merged_profile) {
-        const cvOnly = CV_ONLY_REGEX.test(query);
+        const cvOnly =
+            /\b(only|just)\s+(analyze|extract|parse|summarize|review)/i.test(query) ||
+            (CV_ONLY_REGEX.test(query) && !EXPLICIT_JOB_SEARCH_REGEX.test(query));
         return {
             step_count: nextStep,
             active_worker: "profile",
             sub_task: cvOnly ? "cv_only" : "profile_then_jobs",
             intent: "career",
             trace: [{ node: "router", step: nextStep, worker: "profile", sub_task: cvOnly ? "cv_only" : "profile_then_jobs" }],
+        };
+    }
+
+    // Question strictly about the user's already-saved CV/skills/profile (without asking to search jobs)
+    if (hydratedProfile && CV_ONLY_REGEX.test(query) && !EXPLICIT_JOB_SEARCH_REGEX.test(query)) {
+        return {
+            step_count: nextStep,
+            active_worker: "respond",
+            sub_task: "cv_only",
+            intent: "career",
+            merged_profile: hydratedProfile,
+            trace: [{ node: "router", step: nextStep, worker: "respond", sub_task: "cv_only" }],
         };
     }
 
@@ -631,6 +656,21 @@ async function jobsWorkerNode(state) {
                 };
             }
             let next = await jdAnalyzerTool(state);
+            if (!next.parsed_jd) {
+                const errMsg =
+                    next.last_error ||
+                    "Could not read that Job Description or LinkedIn job link. Please paste the job description text directly.";
+                return {
+                    parsed_jd: null,
+                    last_status: "empty",
+                    last_error: errMsg,
+                    pending_question: {
+                        type: "unreachable_jd",
+                        question: errMsg,
+                    },
+                    trace: [{ node: "jobs", sub_task: "jd_gap", status: "empty_jd_fetch_failed" }],
+                };
+            }
             next = gapFindTool(next);
             return {
                 parsed_jd: next.parsed_jd,
@@ -647,20 +687,47 @@ async function jobsWorkerNode(state) {
             };
         }
 
-        // Sub-task B: Gap Finder on existing matched jobs
+        // Sub-task B: Gap Finder on existing matched jobs (with Short-Term Memory session fallback!)
         if (state.sub_task === "gap_find") {
-            if (!state.matched_jobs || state.matched_jobs.length === 0) {
+            let workingState = state;
+            if (!workingState.matched_jobs || workingState.matched_jobs.length === 0) {
+                const recentJobs = getShortTermMemory(state.session_id)?.last_jobs || [];
+                if (recentJobs.length > 0) {
+                    try {
+                        const { client } = await getLinkedInMCPClient();
+                        const hydratedJobs = await Promise.all(
+                            recentJobs.slice(0, 4).map(async (j) => {
+                                if (!j.job_id || j.job_id === "pasted_jd") return j;
+                                const r = await client.callTool({
+                                    name: "get_job_details",
+                                    arguments: { job_id: String(j.job_id) },
+                                });
+                                const p = JSON.parse(r.content?.[0]?.text || "{}");
+                                return !r.isError && p.title ? { ...j, ...p } : j;
+                            })
+                        );
+                        workingState = { ...state, matched_jobs: hydratedJobs };
+                    } catch (_) {
+                        workingState = { ...state, matched_jobs: recentJobs };
+                    }
+                }
+            }
+            if (!workingState.matched_jobs || workingState.matched_jobs.length === 0) {
+                const msg =
+                    "I don't see a Job Description, LinkedIn job URL, or recent job search in this session yet. Paste a LinkedIn job link (e.g. linkedin.com/jobs/view/...), paste a JD, or ask me to search jobs first.";
                 return {
                     last_status: "empty",
+                    last_error: msg,
                     pending_question: {
                         type: "no_jobs_for_gap",
-                        question: "No matched jobs or Job Description found yet. Would you like me to search LinkedIn jobs first or paste a JD?",
+                        question: msg,
                     },
                     trace: [{ node: "jobs", sub_task: "gap_find", status: "empty" }],
                 };
             }
-            const next = gapFindTool(state);
+            const next = gapFindTool(workingState);
             return {
+                matched_jobs: workingState.matched_jobs,
                 skill_gaps: next.skill_gaps,
                 last_status: "success",
                 last_error: "",
@@ -964,14 +1031,17 @@ function askUserNode(state) {
     const isExplicitYes = /^(yes|y|sure|ok|build plan|study plan|improvement plan)$/i.test(text);
     const isExplicitNoOrDone = /^(no|n|done|finish|skip|cancel|stop|nothing)$/i.test(text);
 
-    // Explicit "no" / "done" -> clear pending question and route to respond (NEVER runs study plan!)
+    // Explicit "no" / "done" -> clear pending question and route to respond (NEVER runs study plan or overwrites original user_query!)
     if (isExplicitNoOrDone) {
+        const emptyFallback =
+            state.last_status === "empty"
+                ? state.last_error || state.pending_question?.question || ""
+                : "";
         return {
-            user_query: "done",
             wants_improvement_plan: false,
             active_worker: "respond",
             pending_question: null,
-            last_status: "success",
+            ...(emptyFallback ? { final_response: emptyFallback } : {}),
             trace: [{ node: "ask_user", user_reply: text, next: "respond" }],
         };
     }
@@ -1122,8 +1192,8 @@ function errorReplyNode(state) {
     };
 }
 
-function respondNode(state) {
-    const updated = responseTool(state);
+async function respondNode(state) {
+    const updated = await synthesizeResponseTool(state);
     return {
         final_response: updated.final_response,
         trace: [{ node: "respond", status: "complete" }],

@@ -52,6 +52,17 @@ export {
 // 3. JOB SEARCH TOOL
 // ============================================================================
 
+function extractRequestedJobLimit(query = "") {
+    const match = String(query || "").match(
+        /\b(?:top|best|first|give|show|list|find|only)\s+(\d{1,2})\s*(?:best\s+|matching\s+|top\s+|linkedin\s+)?(?:jobs?|roles?|positions?|openings?)?\b/i
+    );
+    if (match) {
+        const n = parseInt(match[1], 10);
+        if (n >= 1 && n <= 15) return n;
+    }
+    return 6;
+}
+
 export async function jobSearchTool(state) {
     const profile = state.merged_profile || state.cv_profile || {
         full_name: "Candidate",
@@ -62,14 +73,24 @@ export async function jobSearchTool(state) {
         linkedin_search_keywords: [state.user_query || "Software Engineer"],
     };
 
+    const userQuery = state.user_query || "Find matching LinkedIn jobs and HR recruiters for my profile.";
+    const requestedLimit = extractRequestedJobLimit(userQuery);
+
     const agent2Res = await runLinkedInMCPAgent({
         cvProfile: profile,
-        userIntention: state.user_query || "Find matching LinkedIn jobs and HR recruiters for my profile.",
+        userIntention: userQuery,
     });
 
-    const jobs = (agent2Res.tools_executed || [])
+    const rawJobs = (agent2Res.tools_executed || [])
         .filter((t) => t.tool === "search_jobs")
         .flatMap((t) => (Array.isArray(t.output?.jobs) ? t.output.jobs : []));
+
+    const detailMap = new Map();
+    for (const t of agent2Res.tools_executed || []) {
+        if (t.tool === "get_job_details" && t.output?.job_id) {
+            detailMap.set(String(t.output.job_id), t.output);
+        }
+    }
 
     const hrContacts = (agent2Res.tools_executed || [])
         .filter((t) => t.tool === "get_company_employees")
@@ -81,12 +102,99 @@ export async function jobSearchTool(state) {
             }))
         );
 
-    const matched_jobs = jobs.map((job) => ({
-        ...job,
-        hr_contacts: hrContacts.filter(
-            (hr) => hr.company_slug === job.company_slug || hr.company === job.company
-        ),
-    }));
+    // Deduplicate by job_id and merge enriched get_job_details outputs
+    const dedupedMap = new Map();
+    for (const j of rawJobs) {
+        const id = String(j.job_id || `${j.title}_${j.company}`);
+        const detail = detailMap.get(id) || {};
+        const prev = dedupedMap.get(id) || {};
+        dedupedMap.set(id, { ...prev, ...j, ...detail });
+    }
+
+    const cvSkillLower = new Map(
+        (profile.all_technical_skills || []).map((s) => [s.toLowerCase(), s])
+    );
+    const roleTokens = (profile.target_roles || [])
+        .join(" ")
+        .toLowerCase()
+        .split(/[^a-z0-9+#.]+/)
+        .filter((w) => w.length >= 2 && w !== "engineer" && w !== "developer" && w !== "software");
+
+    const queryTokens = userQuery
+        .toLowerCase()
+        .split(/[^a-z0-9+#.]+/)
+        .filter(
+            (w) =>
+                w.length >= 2 &&
+                !["give", "show", "find", "list", "top", "best", "job", "jobs", "role", "roles", "for", "my", "the", "and", "with"].includes(w)
+        );
+
+    const scoredJobs = Array.from(dedupedMap.values()).map((job) => {
+        const textBlob = `${job.title || ""} ${job.description || ""}`;
+        const detectedSkills =
+            Array.isArray(job.required_skills) && job.required_skills.length > 0
+                ? job.required_skills
+                : extractJdSkillsFallback(textBlob);
+
+        const matchedCvSkills = [];
+        const unmatchedJobSkills = [];
+        for (const sk of detectedSkills) {
+            const hit = cvSkillLower.get(sk.toLowerCase());
+            if (hit) matchedCvSkills.push(hit);
+            else unmatchedJobSkills.push(sk);
+        }
+
+        // Also check if CV skills appear directly in job title/description
+        for (const [low, orig] of cvSkillLower.entries()) {
+            if (
+                !matchedCvSkills.includes(orig) &&
+                new RegExp(`(^|[^a-z0-9])${low.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i").test(textBlob)
+            ) {
+                matchedCvSkills.push(orig);
+            }
+        }
+
+        const titleLower = String(job.title || "").toLowerCase();
+        const roleHits = roleTokens.filter((rt) => titleLower.includes(rt)).length;
+        const queryHits = queryTokens.filter((qt) =>
+            `${titleLower} ${(job.location || "").toLowerCase()} ${textBlob.toLowerCase()}`.includes(qt)
+        ).length;
+
+        // Penalize titles focused explicitly on stacks absent from the candidate's CV (e.g. .NET, Golang, PHP, iOS)
+        const mismatchStacks = ["golang", ".net", "angular", "laravel", "php", "flutter", "ios", "swift", "wordpress"];
+        const hasTitleMismatch = mismatchStacks.some(
+            (ms) => titleLower.includes(ms) && !cvSkillLower.has(ms) && !queryTokens.includes(ms)
+        );
+
+        const rawScore =
+            matchedCvSkills.length * 8 +
+            roleHits * 6 +
+            queryHits * 10 -
+            unmatchedJobSkills.length * 2 -
+            (hasTitleMismatch ? 18 : 0);
+
+        const denom = Math.max(1, matchedCvSkills.length + unmatchedJobSkills.length);
+        let pct =
+            detectedSkills.length > 0
+                ? Math.round((matchedCvSkills.length / denom) * 100)
+                : Math.min(92, 64 + roleHits * 8 + queryHits * 6);
+        if (hasTitleMismatch) pct = Math.min(pct, 54);
+        pct = Math.max(42, Math.min(97, pct));
+
+        return {
+            ...job,
+            required_skills: detectedSkills,
+            matched_cv_skills: matchedCvSkills,
+            match_score: rawScore,
+            cv_match_pct: pct,
+            hr_contacts: hrContacts.filter(
+                (hr) => hr.company_slug === job.company_slug || hr.company === job.company
+            ),
+        };
+    });
+
+    scoredJobs.sort((a, b) => b.match_score - a.match_score || b.cv_match_pct - a.cv_match_pct);
+    const matched_jobs = scoredJobs.slice(0, requestedLimit);
 
     return updateGraphState(state, { matched_jobs }, "job_search_agent");
 }
@@ -115,10 +223,59 @@ function extractJdSkillsFallback(text = "") {
     return found;
 }
 
+export function extractLinkedInJobId(text = "") {
+    const str = String(text || "");
+    const viewSlugMatch = str.match(/linkedin\.com\/jobs\/view\/(?:[^/?#\s]*?-)?(\d{7,12})(?:[/?#\s]|$)/i);
+    if (viewSlugMatch) return viewSlugMatch[1];
+    const currentIdMatch = str.match(/[?&]currentJobId=(\d{7,12})\b/i);
+    if (currentIdMatch) return currentIdMatch[1];
+    const explicitIdMatch = str.match(/\bjob[_\s-]?id[:\s=#]+(\d{7,12})\b/i);
+    if (explicitIdMatch) return explicitIdMatch[1];
+    return "";
+}
+
 export async function jdAnalyzerTool(state) {
-    const jdText = String(state.job_description || state.user_query || "").trim();
-    if (!jdText) {
+    const combinedInput = `${state.job_description || ""}\n${state.user_query || ""}`.trim();
+    const linkedInJobId = extractLinkedInJobId(combinedInput);
+    let jdText = String(state.job_description || state.user_query || "").trim();
+    if (!jdText && !linkedInJobId) {
         return updateGraphState(state, { parsed_jd: null }, "jd_analyzer_agent");
+    }
+
+    // If the user supplied a LinkedIn Job URL or job_id, fetch the live job posting via LinkedIn MCP!
+    let liveLinkedInJob = null;
+    if (linkedInJobId) {
+        try {
+            const { client } = await getLinkedInMCPClient();
+            const res = await client.callTool({
+                name: "get_job_details",
+                arguments: { job_id: linkedInJobId },
+            });
+            const raw = res.content?.[0]?.text || "{}";
+            const parsedRes = JSON.parse(raw);
+            if (!res.isError && !parsedRes.error && (parsedRes.title || parsedRes.description)) {
+                liveLinkedInJob = parsedRes;
+                jdText = `Job Title: ${liveLinkedInJob.title || ""}\nCompany: ${liveLinkedInJob.company || ""}\nLocation: ${liveLinkedInJob.location || ""}\nSeniority: ${liveLinkedInJob.experience_level || ""}\n\nJob Description:\n${liveLinkedInJob.description || ""}`;
+            } else {
+                const msg =
+                    parsedRes.error ||
+                    `Could not fetch live job description for LinkedIn job ID ${linkedInJobId} (the posting may have expired or is behind LinkedIn login). Please paste the job description text directly.`;
+                return updateGraphState(
+                    state,
+                    { parsed_jd: null, last_error: msg },
+                    "jd_analyzer_agent"
+                );
+            }
+        } catch (err) {
+            return updateGraphState(
+                state,
+                {
+                    parsed_jd: null,
+                    last_error: `Failed to load LinkedIn job ${linkedInJobId}: ${err.message}. Please paste the job description text directly.`,
+                },
+                "jd_analyzer_agent"
+            );
+        }
     }
 
     let parsedJd = null;
@@ -153,18 +310,24 @@ Return STRICTLY valid JSON (no markdown fences) matching this schema:
                     .trim();
                 const parsed = JSON.parse(cleaned);
                 if (parsed && Array.isArray(parsed.required_skills)) {
+                    const combinedSkills = Array.from(
+                        new Set([...(parsed.required_skills || []), ...(liveLinkedInJob?.required_skills || [])])
+                    );
                     parsedJd = {
                         job_id: "pasted_jd",
-                        title: parsed.title || "Target Role (Pasted JD)",
-                        company: parsed.company || "Target Company",
-                        location: parsed.location || "Not specified",
-                        seniority_level: parsed.seniority_level || "unknown",
-                        required_skills: parsed.required_skills,
+                        linkedin_job_id: liveLinkedInJob?.job_id || linkedInJobId || null,
+                        url: liveLinkedInJob?.url || null,
+                        title: liveLinkedInJob?.title || parsed.title || "Target Role (Pasted JD)",
+                        company: liveLinkedInJob?.company || parsed.company || "Target Company",
+                        company_slug: liveLinkedInJob?.company_slug || null,
+                        location: liveLinkedInJob?.location || parsed.location || "Not specified",
+                        seniority_level: parsed.seniority_level || liveLinkedInJob?.experience_level || "unknown",
+                        required_skills: combinedSkills,
                         nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills)
                             ? parsed.nice_to_have_skills
                             : [],
                         summary: parsed.summary || "",
-                        source: "pasted_job_description",
+                        source: liveLinkedInJob ? "linkedin_live_job_url" : "pasted_job_description",
                     };
                     break;
                 }
@@ -184,17 +347,22 @@ Return STRICTLY valid JSON (no markdown fences) matching this schema:
     }
 
     if (!parsedJd) {
-        const fallbackSkills = extractJdSkillsFallback(jdText);
+        const fallbackSkills = Array.from(
+            new Set([...extractJdSkillsFallback(jdText), ...(liveLinkedInJob?.required_skills || [])])
+        );
         parsedJd = {
             job_id: "pasted_jd",
-            title: "Target Role (Pasted JD)",
-            company: "Target Company",
-            location: "Not specified",
-            seniority_level: "unknown",
+            linkedin_job_id: liveLinkedInJob?.job_id || linkedInJobId || null,
+            url: liveLinkedInJob?.url || null,
+            title: liveLinkedInJob?.title || "Target Role (Pasted JD)",
+            company: liveLinkedInJob?.company || "Target Company",
+            company_slug: liveLinkedInJob?.company_slug || null,
+            location: liveLinkedInJob?.location || "Not specified",
+            seniority_level: liveLinkedInJob?.experience_level || "unknown",
             required_skills: fallbackSkills,
             nice_to_have_skills: [],
             summary: jdText.slice(0, 220),
-            source: "pasted_job_description_fallback",
+            source: liveLinkedInJob ? "linkedin_live_job_url_fallback" : "pasted_job_description_fallback",
         };
     }
 
@@ -590,6 +758,12 @@ export function responseTool(state) {
         return updateGraphState(state, { final_response: state.final_response }, "response_agent");
     }
 
+    // If a worker stopped early due to missing info or an expired/unreachable job link, surface that message directly
+    if (state.last_status === "empty" && (state.last_error || state.final_response)) {
+        const msg = state.last_error || state.final_response;
+        return updateGraphState(state, { final_response: msg }, "response_agent");
+    }
+
     const sections = [];
 
     if (state.merged_profile) {
@@ -636,12 +810,18 @@ export function responseTool(state) {
 
     if (state.rag_context) {
         const modeLabel = state.rag_context.mode_used ? ` (${state.rag_context.mode_used.toUpperCase()} Web Search)` : "";
+        const seenUrls = new Set();
         const snippets = (state.rag_context.web_snippets || [])
+            .filter((s) => {
+                if (!s.url || seenUrls.has(s.url)) return false;
+                seenUrls.add(s.url);
+                return true;
+            })
             .slice(0, 4)
-            .map((s) => `- [${s.title}](${s.url || "#"})`)
+            .map((s) => `- [${s.title || s.url}](${s.url})`)
             .join("\n");
         sections.push(
-            `### Research Answer${modeLabel}\n${state.rag_context.answer || "Answered using saved profile & local context."}${snippets ? `\n\n**Sources:**\n${snippets}` : ""}`
+            `### Research Answer${modeLabel}\n${state.rag_context.answer || "Answered using saved profile & local context."}${snippets ? `\n\n### Source\n${snippets}` : ""}`
         );
     }
 
@@ -649,4 +829,133 @@ export function responseTool(state) {
         sections.length > 0 ? sections.join("\n\n") : "No results were generated for this request.";
 
     return updateGraphState(state, { final_response }, "response_agent");
+}
+
+/**
+ * Query-Aware LLM Response Synthesizer (used by LangGraph `respondNode`).
+ * Directly answers `state.user_query` grounded strictly in the active turn's results
+ * instead of dumping the exact same static Profile Summary + 1..5 job template every turn.
+ */
+export async function synthesizeResponseTool(state) {
+    if (state.intent === "direct" && state.final_response) {
+        return updateGraphState(state, { final_response: state.final_response }, "response_agent");
+    }
+
+    // If a worker stopped early due to missing info or an expired/unreachable job link, surface that message directly
+    if (state.last_status === "empty" && (state.last_error || state.final_response)) {
+        const msg = state.last_error || state.final_response;
+        return updateGraphState(state, { final_response: msg }, "response_agent");
+    }
+
+    // Web Research / RAG answers: clean explanation first, references strictly in bottom "Source" section
+    if (state.intent === "research" && state.rag_context?.answer) {
+        const seenUrls = new Set();
+        const snippets = (state.rag_context.web_snippets || [])
+            .filter((s) => {
+                if (!s.url || seenUrls.has(s.url)) return false;
+                seenUrls.add(s.url);
+                return true;
+            })
+            .slice(0, 4)
+            .map((s) => `- [${s.title || s.url}](${s.url})`)
+            .join("\n");
+        const final_response = `${state.rag_context.answer}${snippets ? `\n\n### Source\n${snippets}` : ""}`;
+        return updateGraphState(state, { final_response }, "response_agent");
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+        return responseTool(state);
+    }
+
+    // Build a compact, token-efficient context snapshot tailored to what ran in this turn
+    const realJobs = (state.matched_jobs || []).filter((j) => j.job_id !== "pasted_jd");
+    const contextPayload = {
+        user_question: state.user_query,
+        active_task: state.sub_task || state.intent || "career",
+        candidate_profile: state.merged_profile
+            ? {
+                  full_name: state.merged_profile.full_name,
+                  seniority_level: state.merged_profile.seniority_level,
+                  location: state.merged_profile.location,
+                  target_roles: state.merged_profile.target_roles,
+                  skills: state.merged_profile.all_technical_skills,
+              }
+            : null,
+        parsed_job_description: state.parsed_jd
+            ? {
+                  title: state.parsed_jd.title,
+                  company: state.parsed_jd.company,
+                  required_skills: state.parsed_jd.required_skills,
+              }
+            : null,
+        matched_linkedin_jobs: realJobs.map((j, idx) => ({
+            rank: idx + 1,
+            title: j.title,
+            company: j.company,
+            location: j.location,
+            cv_match_pct: j.cv_match_pct,
+            matched_cv_skills: j.matched_cv_skills,
+            required_skills: j.required_skills,
+            url: j.url,
+        })),
+        skill_gaps: state.skill_gaps
+            ? {
+                  coverage_pct: state.skill_gaps.coverage_pct,
+                  matched_skills: state.skill_gaps.matched_skills,
+                  top_missing_skills: state.skill_gaps.top_missing_skills,
+              }
+            : null,
+        improvement_plan: state.improvement_plan
+            ? {
+                  estimated_weeks: state.improvement_plan.estimated_weeks,
+                  strategy_summary: state.improvement_plan.strategy_summary,
+                  weekly_focus: (state.improvement_plan.weekly_roadmap || []).map(
+                      (w) => `Week ${w.week}: ${w.focus_skill}`
+                  ),
+              }
+            : null,
+        hr_outreach: state.hr_message_draft
+            ? {
+                  recipient_name: state.hr_message_draft.recipient_name,
+                  recipient_username: state.hr_message_draft.recipient_username,
+                  company: state.hr_message_draft.company,
+                  verified: state.hr_message_draft.recipient_verified,
+                  sent: state.hr_message_sent,
+                  block_reason: state.hr_message_draft.block_reason,
+                  draft_message: state.hr_message_draft.message,
+              }
+            : null,
+    };
+
+    const systemInstruction = `You are JobPrepared AI, an expert career copilot.
+Write a direct, helpful, natural Markdown reply that answers the user's EXACT question ("user_question") using ONLY the verified facts in the JSON snapshot.
+
+STRICT RULES:
+1. NEVER output the same boilerplate template every turn. Answer what the user actually asked!
+2. Do NOT repeat a full "Profile Summary" block unless the user specifically asked to analyze/summarize their CV, skills, or profile (active_task === "cv_only").
+3. When matched_linkedin_jobs are present (note: interactive job cards with links are already rendered below your text in the UI):
+   - Directly address the user's filter/count/question (e.g., if they asked for "top 3 jobs", highlight why these 3 specific roles fit their CV skills, or call out honestly if local listings lean toward adjacent stacks).
+   - Keep it concise (2-5 short bullet points or a tight summary) without pasting raw long URLs.
+4. When skill_gaps or improvement_plan is present (note: visual Skill Coverage meter & Study Plan cards render below your text):
+   - Give a sharp, actionable 2-4 sentence coaching takeaway on their strongest matched skills and the #1 highest-impact gap to close first.
+5. Never invent jobs, companies, skills, or recruiter names not in the JSON.`;
+
+    try {
+        const response = await getGeminiClient().models.generateContent({
+            model: GEMINI_MODEL,
+            contents: [{ role: "user", parts: [{ text: JSON.stringify(contextPayload) }] }],
+            config: {
+                systemInstruction,
+                temperature: 0.25,
+            },
+        });
+        const text = (response.text || "").trim();
+        if (text.length > 15) {
+            return updateGraphState(state, { final_response: text }, "response_agent");
+        }
+    } catch (err) {
+        console.warn("⚠️ [synthesizeResponseTool fallback]:", err.message);
+    }
+
+    return responseTool(state);
 }

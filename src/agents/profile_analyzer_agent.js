@@ -77,6 +77,10 @@ export const runCVSubAgent = withLangSmithTrace(
             useLLM,
         });
 
+        if (result.status !== "success") {
+            console.warn("⚠️ [cv_analyzer failed]:", result.summary);
+        }
+
         const cvProfile =
             result.status === "success" ? result.structured_output?.cv_profile || null : null;
 
@@ -204,8 +208,8 @@ export function runProfileMerger(state, { userId = "default_user", interests = [
         },
     };
 
-    // Persist compact high-signal merged profile into Long-Term Memory
-    if (cv || li) {
+    // Persist compact high-signal merged profile into Long-Term Memory only when real skills or CV data were extracted
+    if (mergedSkills.length > 0 || cv) {
         saveLongTermProfile(userId, merged_profile, {
             interests,
             userIntention: state.user_query || "",

@@ -215,6 +215,20 @@ export async function executeWebSearch(query, { maxResults = 4, searchDepth = "b
 /**
  * Synthesize a grounded, time-aware answer from retrieved web evidence
  */
+function stripInlineReferences(rawText = "") {
+    let text = String(rawText || "").trim();
+    // Remove any trailing Sources / References block that the LLM might append on its own
+    text = text.replace(/\n+(?:#{1,4}\s*|\*\*)?(?:Sources?|References?):?\*\*?\s*\n[\s\S]*$/i, "");
+    // Remove inline citation Markdown links [Article Title](https://...) from explanation sentences
+    text = text.replace(/\s*\(\[[^\]]+\]\(https?:\/\/[^)]+\)(?:,\s*\[[^\]]+\]\(https?:\/\/[^)]+\))*\)/g, "");
+    text = text.replace(/\s*\[[^\]]+\]\(https?:\/\/[^)]+\)(?:,\s*(?:[A-Za-z0-9.& -]{2,25}|\s*\[[^\]]+\]\(https?:\/\/[^)]+\)))*(?=[.,;:]|\s|$)/g, "");
+    // Clean up any leftover bare URLs in explanation body
+    text = text.replace(/\s*\(?https?:\/\/[^\s)]+\)?/g, "");
+    // Normalize double spaces before punctuation
+    text = text.replace(/\s+([.,;:])/g, "$1");
+    return text.trim();
+}
+
 async function synthesizeGroundedAnswer({
     query,
     mode,
@@ -225,9 +239,9 @@ async function synthesizeGroundedAnswer({
     const { isoDate, year } = getTodayInfo();
 
     if (!process.env.GEMINI_API_KEY) {
-        if (tavilyAnswer) return tavilyAnswer;
+        if (tavilyAnswer) return stripInlineReferences(tavilyAnswer);
         if (evidence.length > 0) {
-            return evidence.map((e, i) => `${i + 1}. **${e.title}** — ${e.snippet} (${e.url})`).join("\n");
+            return evidence.map((e, i) => `${i + 1}. **${e.title}** — ${e.snippet}`).join("\n");
         }
         return "No live web search results were available (set TAVILY_API_KEY and GEMINI_API_KEY for full real-time web research).";
     }
@@ -237,9 +251,9 @@ Today's date is ${isoDate} (Year ${year}).
 
 CRITICAL GUARDRAILS:
 1. TIME AWARENESS (Avoid the Archive Trap): Prioritize evidence from ${year} (or the most recent date available). Explicitly ignore or flag older historical articles if the user is asking about current/live facts.
-2. GROUNDING: Base your answer strictly on the retrieved web evidence (and user memory context if provided). Never invent facts or URLs.
-3. CITATIONS: Cite sources inline using Markdown links [Source Title](URL).
-4. CONCISENESS: Be clear, structured, and directly answer the user's question.`;
+2. GROUNDING: Base your answer strictly on the retrieved web evidence (and user memory context if provided). Never invent facts.
+3. NO INLINE REFERENCES IN EXPLANATION: Do NOT include source titles, inline citations, URLs, or Markdown links [Source Title](URL) anywhere inside the explanation paragraphs or bullet points, and do NOT add a "Sources:" list at the end (the UI automatically renders a dedicated "Source" section at the bottom).
+4. CONCISENESS: Write a clean, well-structured explanation that directly answers the user's question.`;
 
     const promptPayload = JSON.stringify(
         {
@@ -259,12 +273,13 @@ CRITICAL GUARDRAILS:
             contents: [{ role: "user", parts: [{ text: promptPayload }] }],
             config: { systemInstruction, temperature: 0.15 },
         });
-        return response.text || tavilyAnswer || "Could not synthesize answer from search results.";
+        const cleaned = stripInlineReferences(response.text || "");
+        return cleaned || stripInlineReferences(tavilyAnswer || "") || "Could not synthesize answer from search results.";
     } catch (err) {
         console.warn(`⚠️ [Web Search Synthesis Fallback]:`, err.message);
         return (
-            tavilyAnswer ||
-            evidence.map((e, i) => `${i + 1}. **${e.title}** — ${e.snippet} (${e.url})`).join("\n") ||
+            stripInlineReferences(tavilyAnswer || "") ||
+            evidence.map((e, i) => `${i + 1}. **${e.title}** — ${e.snippet}`).join("\n") ||
             `Web search synthesis fallback: ${err.message}`
         );
     }

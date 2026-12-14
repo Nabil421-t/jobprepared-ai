@@ -1,1308 +1,1745 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JobPrepared AI — Career Chat</title>
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <style>
-      :root {
-        --ink: #231d39;
-        --muted: #625a75;
-        --accent: #623dbf;
-        --accent-hover: #50309d;
-        --accent-bar: #7447d2;
-        --line: #e8e3f0;
-        --line-composer: #ded6eb;
-        --user-bubble: #f0ebfc;
-        --assistant-avatar: #ede5ff;
-        --badge-bg: #f4f1f8;
-        --pill-bg: #f2edfd;
-        --chip-bg: #f3eef9;
-        --chip-hover: #e9dff9;
-        --chip-active: #e6dbfa;
-        --plan-bg: #faf8ff;
-        --emerald: #059669;
-        --emerald-soft: #ecfdf5;
-        --amber: #b45309;
-        --amber-soft: #fffbeb;
-        --rose: #dc2626;
-        --rose-soft: #fef2f2;
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobPrepared AI — Career Chat</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #231d39;
+      --muted: #625a75;
+      --accent: #623dbf;
+      --accent-hover: #50309d;
+      --accent-bar: #7447d2;
+      --line: #e8e3f0;
+      --line-composer: #ded6eb;
+      --user-bubble: #f0ebfc;
+      --assistant-avatar: #ede5ff;
+      --badge-bg: #f4f1f8;
+      --pill-bg: #f2edfd;
+      --chip-bg: #f3eef9;
+      --chip-hover: #e9dff9;
+      --chip-active: #e6dbfa;
+      --plan-bg: #faf8ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --rose: #dc2626;
+      --rose-soft: #fef2f2;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      background: #ffffff;
+      color: var(--ink);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    :where(a, button, input, select, textarea, summary):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+    }
+
+    /* Top Workspace Header */
+    .workspace-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      padding: 16px 32px;
+      position: sticky;
+      top: 0;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+    }
+
+    .crumb-muted {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .crumb-current {
+      flex: 1;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .workspace-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 6px;
+      background: #f2eff8;
+      border: 1px solid transparent;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      color: #5c526e;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .workspace-pill-btn:hover {
+      background: var(--chip-hover);
+      border-color: var(--line-composer);
+    }
+
+    .workspace-pill-btn.ready {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
+    /* Main Layout */
+    main {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+    }
+
+    .chat-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding: 22px 32px 12px;
+    }
+
+    /* Hero Copilot Banner */
+    .hero-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-radius: 14px;
+      background: linear-gradient(148.01deg, #f5f0ff 6.84%, #e7dcff 92.31%);
+      padding: 20px;
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .hero-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      line-height: 14px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+    }
+
+    .hero-title {
+      font-size: 32px;
+      line-height: 39px;
+      font-weight: 700;
+      letter-spacing: -1.25px;
+      color: var(--ink);
+    }
+
+    .hero-subtitle {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--muted);
+    }
+
+    .hero-orbit {
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    /* Chat Messages */
+    .user-msg {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .user-label {
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .user-bubble {
+      max-width: min(85%, 640px);
+      border-radius: 12px;
+      background: var(--user-bubble);
+      padding: 11px 14px;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--ink);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .user-attachment {
+      max-width: min(85%, 440px);
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    .jd-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      max-width: 440px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      padding: 8px 12px;
+    }
+
+    .jd-aside-label {
+      font-size: 10px;
+      line-height: 14px;
+      font-weight: 700;
+      letter-spacing: 0.75px;
+      color: var(--accent);
+    }
+
+    .jd-aside-text {
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .assistant-msg {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .assistant-avatar {
+      border-radius: 9px;
+      background: var(--assistant-avatar);
+      padding: 8px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .assistant-body {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .assistant-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .assistant-name {
+      font-size: 12px;
+      line-height: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .assistant-badge {
+      border-radius: 6px;
+      background: var(--badge-bg);
+      padding: 4px 8px;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .assistant-text {
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    .assistant-text h3 {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 10px 0 4px;
+    }
+
+    .assistant-text ul {
+      padding-left: 18px;
+      margin: 4px 0;
+    }
+
+    .assistant-text a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Resume & LinkedIn Setup Section */
+    .profile-intake-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      padding: 18px 20px;
+      box-shadow: 0 2px 10px rgba(35, 29, 57, 0.03);
+    }
+
+    .intake-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .intake-title {
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    .intake-sub {
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .intake-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+
+    .intake-box {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .cv-dropzone {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1.5px dashed var(--line-composer);
+      background: var(--plan-bg);
+      padding: 9px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .cv-dropzone:hover,
+    .cv-dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--user-bubble);
+    }
+
+    .cv-dropzone.has-file {
+      border-style: solid;
+      border-color: var(--accent);
+      background: var(--pill-bg);
+    }
+
+    .cv-dropzone-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .cv-dropzone-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .linkedin-field-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--line-composer);
+      background: #ffffff;
+      padding: 0 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .linkedin-field-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(98, 61, 191, 0.1);
+    }
+
+    .linkedin-badge-icon {
+      display: inline-grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: #0a66c2;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .linkedin-text-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--ink);
+      height: 42px;
+    }
+
+    .linkedin-text-input::placeholder {
+      color: var(--muted);
+    }
+
+    .intake-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 2px;
+    }
+
+    .intake-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .saved-profile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--plan-bg);
+      padding: 12px 16px;
+    }
+
+    .saved-profile-info {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    /* Skill Coverage Card (Exact Figma Segmented Meter) */
+    .coverage-card {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      padding: 14px;
+    }
+
+    .coverage-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .coverage-eyebrow {
+      font-size: 10px;
+      line-height: 14px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: var(--accent);
+    }
+
+    .coverage-role {
+      font-size: 16px;
+      line-height: 23px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .coverage-pct {
+      font-size: 28px;
+      line-height: 34px;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .coverage-meter {
+      display: flex;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .meter-seg {
+      height: 6px;
+      flex: 1;
+      min-width: 0;
+      border-radius: 3px;
+      background: #ece6f5;
+    }
+
+    .meter-seg.filled {
+      background: var(--accent-bar);
+    }
+
+    .coverage-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .coverage-key {
+      font-weight: 600;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .coverage-val {
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .skill-pill {
+      border-radius: 6px;
+      background: var(--pill-bg);
+      padding: 4px 8px;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* Study Plan Card */
+    .study-plan-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-radius: 10px;
+      background: var(--plan-bg);
+      border: 1px solid var(--line);
+      padding: 12px 14px;
+      font-size: 12px;
+      line-height: 17px;
+    }
+
+    .study-plan-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .study-week {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .study-week-head {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Bottom Source Reference Section */
+    .source-card {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--plan-bg);
+      padding: 11px 14px;
+      margin-top: 4px;
+    }
+
+    .source-card-title {
+      font-size: 10.5px;
+      line-height: 14px;
+      font-weight: 700;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .source-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .source-item {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      font-size: 12px;
+      line-height: 17px;
+    }
+
+    .source-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .source-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+
+    .source-link:hover {
+      text-decoration: underline;
+    }
+
+    .source-domain {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .study-week-sub {
+      color: var(--muted);
+    }
+
+    /* Matched Live LinkedIn Jobs Grid */
+    .jobs-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+      width: 100%;
+    }
+
+    .job-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      padding: 13px;
+    }
+
+    .job-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .job-company {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .job-match-badge {
+      border-radius: 6px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .job-title {
+      font-size: 14px;
+      line-height: 19px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .job-loc {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .job-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .job-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .action-btn-primary {
+      background: var(--pill-bg);
+      color: var(--accent);
+    }
+
+    .action-btn-primary:hover {
+      background: var(--chip-hover);
+    }
+
+    .action-btn-solid {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .action-btn-solid:hover {
+      background: var(--accent-hover);
+    }
+
+    .action-btn-outline {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--line-composer);
+    }
+
+    .action-btn-outline:hover {
+      background: var(--badge-bg);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* Loading Dots */
+    .typing-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 0;
+    }
+
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.4;
+      animation: pulse 1.1s infinite ease-in-out;
+    }
+
+    .typing-dots span:nth-child(2) {
+      animation-delay: 0.18s;
+    }
+
+    .typing-dots span:nth-child(3) {
+      animation-delay: 0.36s;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      80%,
+      100% {
+        opacity: 0.3;
+        transform: scale(0.9);
       }
 
-      *,
-      *::before,
-      *::after {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
+      40% {
+        opacity: 1;
+        transform: scale(1.1);
       }
+    }
 
-      html {
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-      }
+    /* Bottom Chat Composer */
+    .composer-section {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 16px 32px 14px;
+      position: sticky;
+      bottom: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #ffffff 18%);
+    }
 
-      body {
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-        background: #ffffff;
-        color: var(--ink);
-        min-height: 100dvh;
-        display: flex;
-        flex-direction: column;
-      }
+    .suggestions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
-      :where(a, button, input, select, textarea, summary):focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
+    .suggestion-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 6px;
+      background: var(--chip-bg);
+      border: 1px solid transparent;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      color: var(--accent);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
 
-      .app-shell {
-        display: flex;
-        flex-direction: column;
-        min-height: 100dvh;
-        width: 100%;
-        max-width: 960px;
-        margin: 0 auto;
-        background: #ffffff;
-      }
+    .suggestion-chip:hover {
+      background: var(--chip-hover);
+    }
 
-      /* Top Workspace Header */
-      .workspace-header {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px 10px;
-        border-bottom: 1px solid var(--line);
-        padding: 16px 32px;
-        position: sticky;
-        top: 0;
-        background: rgba(255, 255, 255, 0.94);
-        backdrop-filter: blur(8px);
-        z-index: 20;
-      }
+    .suggestion-chip[aria-pressed="true"] {
+      background: var(--chip-active);
+      border-color: var(--accent);
+    }
 
-      .crumb-muted {
-        font-size: 13px;
-        line-height: 18px;
-        font-weight: 500;
-        color: var(--muted);
-      }
+    .attachment-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #faf8ff;
+      padding: 7px 12px;
+      font-size: 12.5px;
+    }
 
-      .crumb-current {
-        flex: 1;
-        font-size: 13px;
-        line-height: 18px;
-        font-weight: 600;
-        color: var(--ink);
-      }
+    .remove-attach-btn {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+    }
 
-      .workspace-pill-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        border-radius: 6px;
-        background: #f2eff8;
-        border: 1px solid transparent;
-        padding: 5px 10px;
-        font-family: inherit;
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 600;
-        color: #5c526e;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: background 0.15s ease, border-color 0.15s ease;
-      }
+    .composer-form {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--line-composer);
+      background: #ffffff;
+      padding: 3px 4px;
+      box-shadow: 0 2px 10px rgba(35, 29, 57, 0.04);
+    }
 
-      .workspace-pill-btn:hover {
-        background: var(--chip-hover);
-        border-color: var(--line-composer);
-      }
+    .composer-form:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(98, 61, 191, 0.12);
+    }
 
-      .workspace-pill-btn.ready {
-        background: var(--emerald-soft);
-        color: var(--emerald);
-      }
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
-      /* Main Layout */
-      main {
-        display: flex;
-        flex-direction: column;
-        flex: 1;
-        width: 100%;
-      }
+    .icon-btn:hover {
+      background: var(--chip-bg);
+    }
 
-      .chat-stream {
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-        padding: 22px 32px 12px;
-      }
+    .composer-textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 42px;
+      max-height: 150px;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      padding: 12px 6px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--ink);
+    }
 
-      /* Hero Copilot Banner */
-      .hero-banner {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        border-radius: 14px;
-        background: linear-gradient(148.01deg, #f5f0ff 6.84%, #e7dcff 92.31%);
-        padding: 20px;
-      }
+    .composer-textarea::placeholder {
+      color: var(--muted);
+    }
 
-      .hero-copy {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        min-width: 0;
-      }
+    .send-btn {
+      width: 42px;
+      height: 42px;
+      border: none;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
-      .hero-eyebrow {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 10px;
-        line-height: 14px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        color: var(--accent);
-      }
+    .send-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
 
-      .hero-title {
-        font-size: 32px;
-        line-height: 39px;
-        font-weight: 700;
-        letter-spacing: -1.25px;
-        color: var(--ink);
-      }
+    .send-btn-inner {
+      width: 33px;
+      height: 33px;
+      border-radius: 8px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease;
+    }
 
-      .hero-subtitle {
-        font-size: 13px;
-        line-height: 18px;
-        color: var(--muted);
+    .send-btn:hover:not(:disabled) .send-btn-inner {
+      background: var(--accent-hover);
+    }
+
+    .safety-note {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      text-align: center;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    /* Modals (Saved Profile & HR Approval) */
+    dialog {
+      margin: auto;
+      width: min(500px, calc(100vw - 28px));
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #ffffff;
+      color: var(--ink);
+      padding: 0;
+      box-shadow: 0 20px 50px rgba(35, 29, 57, 0.18);
+    }
+
+    dialog::backdrop {
+      background: rgba(35, 29, 57, 0.42);
+      backdrop-filter: blur(2px);
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .dialog-head h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+
+    .dialog-body {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      padding: 18px 20px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+
+    .dialog-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 13px 20px;
+      border-top: 1px solid var(--line);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field-input,
+    .field-textarea {
+      width: 100%;
+      border: 1px solid var(--line-composer);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink);
+      background: #ffffff;
+    }
+
+    .field-textarea {
+      min-height: 110px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .verify-banner {
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12px;
+      line-height: 17px;
+    }
+
+    .verify-banner.ok {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
+    .verify-banner.warn {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 600px) {
+
+      .workspace-header,
+      .chat-stream,
+      .composer-section {
+        padding-left: 16px;
+        padding-right: 16px;
       }
 
       .hero-orbit {
-        margin-left: auto;
-        flex-shrink: 0;
-      }
-
-      /* Chat Messages */
-      .user-msg {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 4px;
-        width: 100%;
-      }
-
-      .user-label {
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 600;
-        color: var(--muted);
-      }
-
-      .user-bubble {
-        max-width: min(85%, 640px);
-        border-radius: 12px;
-        background: var(--user-bubble);
-        padding: 11px 14px;
-        font-size: 13px;
-        line-height: 18px;
-        font-weight: 500;
-        color: var(--ink);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-
-      .user-attachment {
-        max-width: min(85%, 440px);
-        border-radius: 8px;
-        border: 1px solid var(--line);
-        background: #ffffff;
-        padding: 8px 12px;
-        font-size: 12px;
-        color: var(--ink);
-        overflow-wrap: anywhere;
-      }
-
-      .jd-aside {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        width: 100%;
-        max-width: 440px;
-        border-radius: 8px;
-        border: 1px solid var(--line);
-        background: #ffffff;
-        padding: 8px 12px;
-      }
-
-      .jd-aside-label {
-        font-size: 10px;
-        line-height: 14px;
-        font-weight: 700;
-        letter-spacing: 0.75px;
-        color: var(--accent);
-      }
-
-      .jd-aside-text {
-        font-size: 12px;
-        line-height: 17px;
-        color: var(--muted);
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-
-      .assistant-msg {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        width: 100%;
-      }
-
-      .assistant-avatar {
-        border-radius: 9px;
-        background: var(--assistant-avatar);
-        padding: 8px;
-        flex-shrink: 0;
-        display: grid;
-        place-items: center;
-      }
-
-      .assistant-body {
-        display: flex;
-        flex-direction: column;
-        gap: 9px;
-        flex: 1;
-        min-width: 0;
-      }
-
-      .assistant-header {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .assistant-name {
-        font-size: 12px;
-        line-height: 17px;
-        font-weight: 700;
-        color: var(--ink);
-      }
-
-      .assistant-badge {
-        border-radius: 6px;
-        background: var(--badge-bg);
-        padding: 4px 8px;
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 600;
-        color: var(--muted);
-      }
-
-      .assistant-text {
-        font-size: 13px;
-        line-height: 20px;
-        color: var(--ink);
-        overflow-wrap: anywhere;
-      }
-
-      .assistant-text h3 {
-        font-size: 13px;
-        font-weight: 700;
-        margin: 10px 0 4px;
-      }
-
-      .assistant-text ul {
-        padding-left: 18px;
-        margin: 4px 0;
-      }
-
-      .assistant-text a {
-        color: var(--accent);
-        font-weight: 600;
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-
-      /* Skill Coverage Card (Exact Figma Segmented Meter) */
-      .coverage-card {
-        display: flex;
-        flex-direction: column;
-        gap: 11px;
-        width: 100%;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        background: #ffffff;
-        padding: 14px;
-      }
-
-      .coverage-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-
-      .coverage-eyebrow {
-        font-size: 10px;
-        line-height: 14px;
-        font-weight: 700;
-        letter-spacing: 1.2px;
-        color: var(--accent);
-      }
-
-      .coverage-role {
-        font-size: 16px;
-        line-height: 23px;
-        font-weight: 700;
-        color: var(--ink);
-      }
-
-      .coverage-pct {
-        font-size: 28px;
-        line-height: 34px;
-        font-weight: 700;
-        color: var(--accent);
-        flex-shrink: 0;
-      }
-
-      .coverage-meter {
-        display: flex;
-        gap: 4px;
-        width: 100%;
-      }
-
-      .meter-seg {
-        height: 6px;
-        flex: 1;
-        min-width: 0;
-        border-radius: 3px;
-        background: #ece6f5;
-      }
-
-      .meter-seg.filled {
-        background: var(--accent-bar);
-      }
-
-      .coverage-row {
-        display: flex;
-        align-items: baseline;
-        flex-wrap: wrap;
-        gap: 6px 8px;
-        font-size: 11px;
-        line-height: 16px;
-      }
-
-      .coverage-key {
-        font-weight: 600;
-        color: var(--muted);
-        flex-shrink: 0;
-      }
-
-      .coverage-val {
-        font-weight: 500;
-        color: var(--ink);
-      }
-
-      .skill-pill {
-        border-radius: 6px;
-        background: var(--pill-bg);
-        padding: 4px 8px;
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 600;
-        color: var(--accent);
-      }
-
-      /* Study Plan Card */
-      .study-plan-card {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        border-radius: 10px;
-        background: var(--plan-bg);
-        border: 1px solid var(--line);
-        padding: 12px 14px;
-        font-size: 12px;
-        line-height: 17px;
-      }
-
-      .study-plan-title {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        font-weight: 700;
-        color: var(--ink);
-      }
-
-      .study-week {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .study-week-head {
-        font-weight: 600;
-        color: var(--ink);
-      }
-
-      .study-week-sub {
-        color: var(--muted);
-      }
-
-      /* Matched Live LinkedIn Jobs Grid */
-      .jobs-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 10px;
-        width: 100%;
-      }
-
-      .job-item {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        background: #ffffff;
-        padding: 13px;
-      }
-
-      .job-item-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .job-company {
-        font-size: 11px;
-        font-weight: 700;
-        color: var(--accent);
-      }
-
-      .job-match-badge {
-        border-radius: 6px;
-        background: var(--emerald-soft);
-        color: var(--emerald);
-        padding: 2px 7px;
-        font-size: 10.5px;
-        font-weight: 600;
-      }
-
-      .job-title {
-        font-size: 14px;
-        line-height: 19px;
-        font-weight: 700;
-        color: var(--ink);
-      }
-
-      .job-loc {
-        font-size: 11.5px;
-        color: var(--muted);
-      }
-
-      .job-tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-      }
-
-      .job-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: auto;
-        padding-top: 4px;
-      }
-
-      .action-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        border-radius: 7px;
-        padding: 6px 11px;
-        font-family: inherit;
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-        text-decoration: none;
-        border: 1px solid transparent;
-        transition: background 0.15s ease, border-color 0.15s ease;
-      }
-
-      .action-btn-primary {
-        background: var(--pill-bg);
-        color: var(--accent);
-      }
-
-      .action-btn-primary:hover {
-        background: var(--chip-hover);
-      }
-
-      .action-btn-solid {
-        background: var(--accent);
-        color: #ffffff;
-      }
-
-      .action-btn-solid:hover {
-        background: var(--accent-hover);
-      }
-
-      .action-btn-outline {
-        background: #ffffff;
-        color: var(--ink);
-        border-color: var(--line-composer);
-      }
-
-      .action-btn-outline:hover {
-        background: var(--badge-bg);
-      }
-
-      .action-btn:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-
-      /* Loading Dots */
-      .typing-dots {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 4px 0;
-      }
-
-      .typing-dots span {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--accent);
-        opacity: 0.4;
-        animation: pulse 1.1s infinite ease-in-out;
-      }
-
-      .typing-dots span:nth-child(2) {
-        animation-delay: 0.18s;
-      }
-
-      .typing-dots span:nth-child(3) {
-        animation-delay: 0.36s;
-      }
-
-      @keyframes pulse {
-        0%, 80%, 100% { opacity: 0.3; transform: scale(0.9); }
-        40% { opacity: 1; transform: scale(1.1); }
-      }
-
-      /* Bottom Chat Composer */
-      .composer-section {
-        margin-top: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 16px 32px 14px;
-        position: sticky;
-        bottom: 0;
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #ffffff 18%);
-      }
-
-      .suggestions-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-
-      .suggestion-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        border-radius: 6px;
-        background: var(--chip-bg);
-        border: 1px solid transparent;
-        padding: 5px 10px;
-        font-family: inherit;
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 600;
-        color: var(--accent);
-        cursor: pointer;
-        transition: background 0.15s ease;
-      }
-
-      .suggestion-chip:hover {
-        background: var(--chip-hover);
-      }
-
-      .suggestion-chip[aria-pressed="true"] {
-        background: var(--chip-active);
-        border-color: var(--accent);
-      }
-
-      .attachment-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        border-radius: 8px;
-        border: 1px solid var(--line);
-        background: #faf8ff;
-        padding: 7px 12px;
-        font-size: 12.5px;
-      }
-
-      .remove-attach-btn {
-        border: none;
-        background: transparent;
-        color: var(--accent);
-        font-family: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        text-decoration: underline;
-        cursor: pointer;
-      }
-
-      .composer-form {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        border-radius: 12px;
-        border: 1px solid var(--line-composer);
-        background: #ffffff;
-        padding: 3px 4px;
-        box-shadow: 0 2px 10px rgba(35, 29, 57, 0.04);
-      }
-
-      .composer-form:focus-within {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 3px rgba(98, 61, 191, 0.12);
-      }
-
-      .icon-btn {
-        width: 42px;
-        height: 42px;
-        border-radius: 8px;
-        border: none;
-        background: transparent;
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-
-      .icon-btn:hover {
-        background: var(--chip-bg);
-      }
-
-      .composer-textarea {
-        flex: 1;
-        min-width: 0;
-        min-height: 42px;
-        max-height: 150px;
-        border: none;
-        outline: none;
-        resize: none;
-        background: transparent;
-        padding: 12px 6px;
-        font-family: inherit;
-        font-size: 13px;
-        line-height: 18px;
-        color: var(--ink);
-      }
-
-      .composer-textarea::placeholder {
-        color: var(--muted);
-      }
-
-      .send-btn {
-        width: 42px;
-        height: 42px;
-        border: none;
-        background: transparent;
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-
-      .send-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-
-      .send-btn-inner {
-        width: 33px;
-        height: 33px;
-        border-radius: 8px;
-        background: var(--accent);
-        display: grid;
-        place-items: center;
-        transition: background 0.15s ease;
-      }
-
-      .send-btn:hover:not(:disabled) .send-btn-inner {
-        background: var(--accent-hover);
-      }
-
-      .safety-note {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-        text-align: center;
-        font-size: 11px;
-        line-height: 16px;
-        font-weight: 500;
-        color: var(--muted);
-      }
-
-      /* Modals (Saved Profile & HR Approval) */
-      dialog {
-        margin: auto;
-        width: min(500px, calc(100vw - 28px));
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: #ffffff;
-        color: var(--ink);
-        padding: 0;
-        box-shadow: 0 20px 50px rgba(35, 29, 57, 0.18);
-      }
-
-      dialog::backdrop {
-        background: rgba(35, 29, 57, 0.42);
-        backdrop-filter: blur(2px);
-      }
-
-      .dialog-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 16px 20px;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .dialog-head h3 {
-        font-size: 14.5px;
-        font-weight: 700;
-      }
-
-      .dialog-body {
-        display: flex;
-        flex-direction: column;
-        gap: 13px;
-        padding: 18px 20px;
-        max-height: 70vh;
-        overflow-y: auto;
-      }
-
-      .dialog-foot {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 8px;
-        padding: 13px 20px;
-        border-top: 1px solid var(--line);
-      }
-
-      .field-label {
-        display: block;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.6px;
-        text-transform: uppercase;
-        color: var(--muted);
-        margin-bottom: 5px;
-      }
-
-      .field-input,
-      .field-textarea {
-        width: 100%;
-        border: 1px solid var(--line-composer);
-        border-radius: 8px;
-        padding: 9px 12px;
-        font-family: inherit;
-        font-size: 13px;
-        color: var(--ink);
-        background: #ffffff;
-      }
-
-      .field-textarea {
-        min-height: 110px;
-        resize: vertical;
-        line-height: 1.5;
-      }
-
-      .verify-banner {
-        border-radius: 8px;
-        padding: 9px 12px;
-        font-size: 12px;
-        line-height: 17px;
-      }
-
-      .verify-banner.ok {
-        background: var(--emerald-soft);
-        color: var(--emerald);
-      }
-
-      .verify-banner.warn {
-        background: var(--amber-soft);
-        color: var(--amber);
-      }
-
-      .hidden {
-        display: none !important;
-      }
-
-      @media (max-width: 600px) {
-        .workspace-header,
-        .chat-stream,
-        .composer-section {
-          padding-left: 16px;
-          padding-right: 16px;
-        }
-        .hero-orbit {
-          display: none;
-        }
-        .hero-title {
-          font-size: 26px;
-          line-height: 32px;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <div class="app-shell">
-      <!-- Top Workspace Bar -->
-      <header class="workspace-header" aria-label="Workspace">
-        <span class="crumb-muted">Workspace</span>
-        <img src="/assets/d8f8100507aac37c.svg" alt="" width="12" height="12" />
-        <span class="crumb-current" aria-current="page">Career chat</span>
-        <button type="button" id="profile-pill-btn" class="workspace-pill-btn">
-          Saved profile · Setup
-        </button>
-      </header>
-
-      <!-- Main Chat Area -->
-      <main>
-        <div class="chat-stream" id="chat-stream">
-          <!-- Hero Copilot Card -->
-          <section class="hero-banner">
-            <div class="hero-copy">
-              <p class="hero-eyebrow">
-                <img src="/assets/f15f4e51dbec9512.svg" alt="" width="14" height="14" />
-                YOUR CAREER COPILOT
-              </p>
-              <h1 class="hero-title">Make your next move.</h1>
-              <p class="hero-subtitle">
-                Find roles, close skill gaps, and reach out on your terms.
+        display: none;
+      }
+
+      .hero-title {
+        font-size: 26px;
+        line-height: 32px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Top Workspace Bar -->
+    <header class="workspace-header" aria-label="Workspace">
+      <span class="crumb-muted">Workspace</span>
+      <img src="/assets/d8f8100507aac37c.svg" alt="" width="12" height="12" />
+      <span class="crumb-current" aria-current="page">Career chat</span>
+      <button type="button" id="profile-pill-btn" class="workspace-pill-btn">
+        No profile yet · Add CV
+      </button>
+    </header>
+
+    <!-- Main Chat Area -->
+    <main>
+      <div class="chat-stream" id="chat-stream">
+        <!-- Hero Copilot Card -->
+        <section class="hero-banner">
+          <div class="hero-copy">
+            <p class="hero-eyebrow">
+              <img src="/assets/f15f4e51dbec9512.svg" alt="" width="14" height="14" />
+              YOUR CAREER COPILOT
+            </p>
+            <h1 class="hero-title">Make your next move.</h1>
+            <p class="hero-subtitle">
+              Find roles, close skill gaps, and reach out on your terms.
+            </p>
+          </div>
+          <img src="/assets/d14a95c78ff562af.svg" alt="" width="144" height="88" class="hero-orbit" />
+        </section>
+
+        <!-- Resume & LinkedIn Setup Section -->
+        <section class="profile-intake-card" id="profile-intake-card" aria-label="Add Resume and LinkedIn">
+          <div class="intake-head">
+            <div>
+              <p class="coverage-eyebrow">YOUR PROFILE</p>
+              <h2 class="intake-title">Add your Resume &amp; LinkedIn</h2>
+              <p class="intake-sub">
+                Upload your CV and add your LinkedIn URL or username so I can match live roles, check real skill gaps,
+                and build your study plan.
               </p>
             </div>
-            <img
-              src="/assets/d14a95c78ff562af.svg"
-              alt=""
-              width="144"
-              height="88"
-              class="hero-orbit"
-            />
-          </section>
+            <button type="button" id="collapse-intake-btn" class="action-btn action-btn-outline hidden">
+              Cancel
+            </button>
+          </div>
 
-          <!-- Starter Example (auto-hides once user sends their first live message) -->
-          <div id="starter-example" style="display:flex; flex-direction:column; gap:18px;">
-            <article class="user-msg" aria-label="Example message">
-              <p class="user-label">You · Example</p>
-              <p class="user-bubble">Compare this Frontend Engineer job description with my profile.</p>
-              <aside class="jd-aside">
-                <p class="jd-aside-label">PASTED JOB DESCRIPTION · EXAMPLE</p>
-                <p class="jd-aside-text">
-                  Required: React, TypeScript, HTML, CSS, REST APIs, Git, GraphQL, and accessibility testing.
-                </p>
-              </aside>
-            </article>
-
-            <article class="assistant-msg" aria-label="Example response">
-              <div class="assistant-avatar">
-                <img src="/assets/4cfc7cb60eae78e1.svg" alt="" width="16" height="16" />
+          <div class="intake-grid">
+            <!-- Resume / CV Upload -->
+            <div class="intake-box">
+              <label class="field-label" for="intake-cv-file">Resume / CV (PDF, DOCX, TXT)</label>
+              <input id="intake-cv-file" type="file" hidden accept=".pdf,.doc,.docx,.txt,.md" />
+              <div id="intake-cv-dropzone" class="cv-dropzone" role="button" tabindex="0"
+                aria-label="Upload Resume or CV file">
+                <div class="cv-dropzone-left">
+                  <img src="/assets/ff4984161fcdb16e.svg" alt="" width="16" height="16" />
+                  <span id="intake-cv-label" class="cv-dropzone-name">Upload or drop your CV file…</span>
+                </div>
+                <button type="button" id="intake-cv-clear" class="remove-attach-btn hidden">
+                  Clear
+                </button>
               </div>
-              <div class="assistant-body">
-                <header class="assistant-header">
-                  <h2 class="assistant-name">JobPrepared AI</h2>
-                  <span class="assistant-badge">Profile + pasted JD</span>
-                </header>
-                <p class="assistant-text">
-                  Upload your CV once (using <strong>+</strong> below) or pick a quick action — I'll match live LinkedIn jobs, compute your exact skill coverage, and build your study plan.
-                </p>
-                <section class="coverage-card" aria-label="Sample skill coverage">
-                  <div class="coverage-top">
-                    <div>
-                      <p class="coverage-eyebrow">SKILL COVERAGE</p>
-                      <h3 class="coverage-role">Frontend Engineer</h3>
-                    </div>
-                    <p class="coverage-pct">75%</p>
-                  </div>
-                  <div class="coverage-meter">
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg filled"></span>
-                    <span class="meter-seg"></span>
-                    <span class="meter-seg"></span>
-                  </div>
-                  <div class="coverage-row">
-                    <span class="coverage-key">Matched</span>
-                    <span class="coverage-val">React, TypeScript, HTML, CSS, REST APIs, Git</span>
-                  </div>
-                  <div class="coverage-row">
-                    <span class="coverage-key">To learn</span>
-                    <span class="skill-pill">GraphQL</span>
-                    <span class="skill-pill">Accessibility testing</span>
-                  </div>
-                </section>
+            </div>
+
+            <!-- LinkedIn Profile URL / Username -->
+            <div class="intake-box">
+              <label class="field-label" for="intake-linkedin-input">LinkedIn Profile URL or Username</label>
+              <div class="linkedin-field-wrap">
+                <span class="linkedin-badge-icon" aria-hidden="true">in</span>
+                <input id="intake-linkedin-input" type="text" class="linkedin-text-input"
+                  placeholder="https://linkedin.com/in/your-handle" />
               </div>
-            </article>
+            </div>
           </div>
 
-          <!-- Live Conversation Log -->
-          <div id="live-turns" role="log" aria-label="Conversation messages" style="display:flex; flex-direction:column; gap:20px;"></div>
-        </div>
-
-        <!-- Bottom Chat Composer -->
-        <section class="composer-section" id="composer-section" aria-label="Chat composer">
-          <div class="suggestions-row">
-            <button type="button" class="suggestion-chip" data-intent="jobs" data-prompt="Find live jobs for ">
-              <img src="/assets/51b21260f81456b5.svg" alt="" width="12" height="12" />
-              Find live jobs
-            </button>
-            <button type="button" class="suggestion-chip" data-intent="analyze" data-prompt="Analyze this job description:&#10;">
-              <img src="/assets/9397181b89d72d1d.svg" alt="" width="12" height="12" />
-              Analyze a JD
-            </button>
-            <button type="button" class="suggestion-chip" data-intent="research" data-prompt="Research this company: ">
-              <img src="/assets/1a26af38ef04aa97.svg" alt="" width="12" height="12" />
-              Research a company
-            </button>
-            <button type="button" class="suggestion-chip" data-intent="feed" data-instant="true" data-prompt="Show my matching LinkedIn job feed based on my saved skills and interests">
-              <img src="/assets/f15f4e51dbec9512.svg" alt="" width="12" height="12" />
-              My saved feed
+          <div class="intake-actions">
+            <span class="intake-hint" id="intake-status-hint">
+              Upload a resume, enter your LinkedIn profile, or add both.
+            </span>
+            <button type="button" id="analyze-profile-btn" class="action-btn action-btn-solid"
+              style="padding:8px 15px; font-size:12.5px;">
+              Analyze &amp; Save Profile
             </button>
           </div>
-
-          <div id="attachment-bar" class="attachment-bar hidden">
-            <p id="attachment-label" role="status"></p>
-            <button type="button" id="remove-attachment-btn" class="remove-attach-btn">Remove</button>
-          </div>
-
-          <form id="chat-form" class="composer-form">
-            <input
-              id="cv-file-input"
-              type="file"
-              hidden
-              accept=".pdf,.doc,.docx,.txt,.md"
-            />
-            <button
-              type="button"
-              id="attach-cv-btn"
-              class="icon-btn"
-              aria-label="Attach a CV"
-              title="Attach CV (PDF, DOCX, TXT)"
-            >
-              <img src="/assets/ff4984161fcdb16e.svg" alt="" width="17" height="17" />
-            </button>
-            <textarea
-              id="career-message"
-              class="composer-textarea"
-              aria-label="Message"
-              rows="1"
-              placeholder="Ask about a role, paste a JD, or attach your CV…"
-            ></textarea>
-            <button type="submit" id="send-btn" class="send-btn" aria-label="Send message">
-              <span class="send-btn-inner">
-                <img src="/assets/6d3780a1e3a0e8dc.svg" alt="" width="17" height="17" />
-              </span>
-            </button>
-          </form>
-
-          <p class="safety-note">
-            <img src="/assets/a9aeeb094e6e2f46.svg" alt="" width="12" height="12" />
-            Recruiter messages are never sent without your approval.
-          </p>
         </section>
-      </main>
-    </div>
 
-    <!-- Saved Profile & Memory Modal -->
-    <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
-      <div class="dialog-head">
-        <h3 id="profile-dialog-title">Saved Profile &amp; Preferences</h3>
-        <button type="button" id="close-profile-btn" class="action-btn action-btn-outline">Close</button>
+        <!-- Compact Active Profile Summary (shown after CV / LinkedIn is analyzed) -->
+        <section class="saved-profile-bar hidden" id="saved-profile-bar" aria-label="Active profile">
+          <div class="saved-profile-info">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="coverage-eyebrow">ACTIVE PROFILE</span>
+              <strong id="active-profile-name" style="font-size:13px; color:var(--ink);"></strong>
+              <span id="active-linkedin-badge" class="assistant-badge hidden"></span>
+            </div>
+            <div id="active-profile-skills" class="job-tags"></div>
+          </div>
+          <button type="button" id="edit-intake-btn" class="action-btn action-btn-outline">
+            Update Resume / LinkedIn
+          </button>
+        </section>
+
+        <!-- Live Conversation Log -->
+        <div id="live-turns" role="log" aria-label="Conversation messages"
+          style="display:flex; flex-direction:column; gap:20px;"></div>
       </div>
-      <div class="dialog-body">
-        <p id="profile-summary-text" style="font-size:12.5px; color:var(--muted);">
-          Attach your CV once in chat and your distilled profile will be remembered automatically.
+
+      <!-- Bottom Chat Composer -->
+      <section class="composer-section" id="composer-section" aria-label="Chat composer">
+        <div class="suggestions-row">
+          <button type="button" class="suggestion-chip" data-intent="jobs" data-prompt="Find live jobs for ">
+            <img src="/assets/51b21260f81456b5.svg" alt="" width="12" height="12" />
+            Find live jobs
+          </button>
+          <button type="button" class="suggestion-chip" data-intent="analyze"
+            data-prompt="Analyze this job description:&#10;">
+            <img src="/assets/9397181b89d72d1d.svg" alt="" width="12" height="12" />
+            Analyze a JD
+          </button>
+          <button type="button" class="suggestion-chip" data-intent="research" data-prompt="Research this company: ">
+            <img src="/assets/1a26af38ef04aa97.svg" alt="" width="12" height="12" />
+            Research a company
+          </button>
+          <button type="button" class="suggestion-chip" data-intent="feed" data-instant="true"
+            data-prompt="Show my matching LinkedIn job feed based on my saved skills and interests">
+            <img src="/assets/f15f4e51dbec9512.svg" alt="" width="12" height="12" />
+            My saved feed
+          </button>
+        </div>
+
+        <div id="attachment-bar" class="attachment-bar hidden">
+          <p id="attachment-label" role="status"></p>
+          <button type="button" id="remove-attachment-btn" class="remove-attach-btn">Remove</button>
+        </div>
+
+        <form id="chat-form" class="composer-form">
+          <input id="cv-file-input" type="file" hidden accept=".pdf,.doc,.docx,.txt,.md" />
+          <button type="button" id="attach-cv-btn" class="icon-btn" aria-label="Attach a CV"
+            title="Attach CV (PDF, DOCX, TXT)">
+            <img src="/assets/ff4984161fcdb16e.svg" alt="" width="17" height="17" />
+          </button>
+          <textarea id="career-message" class="composer-textarea" aria-label="Message" rows="1"
+            placeholder="Ask about a role, paste a JD, or attach your CV…"></textarea>
+          <button type="submit" id="send-btn" class="send-btn" aria-label="Send message">
+            <span class="send-btn-inner">
+              <img src="/assets/6d3780a1e3a0e8dc.svg" alt="" width="17" height="17" />
+            </span>
+          </button>
+        </form>
+
+        <p class="safety-note">
+          <img src="/assets/a9aeeb094e6e2f46.svg" alt="" width="12" height="12" />
+          Recruiter messages are never sent without your approval.
         </p>
-        <div>
-          <span class="field-label">Saved Skills</span>
-          <div id="saved-skills-wrap" class="job-tags"></div>
-        </div>
-        <div>
-          <label class="field-label" for="linkedin-handle-input">LinkedIn Username or URL (Optional)</label>
-          <input
-            id="linkedin-handle-input"
-            type="text"
-            class="field-input"
-            placeholder="e.g. nabil-hasan or https://linkedin.com/in/..."
-          />
-        </div>
-        <div>
-          <label class="field-label" for="interests-input">Interests (Comma separated)</label>
-          <input
-            id="interests-input"
-            type="text"
-            class="field-input"
-            placeholder="e.g. Remote Work, Backend Engineering, AI Agents"
-          />
-        </div>
-        <div>
-          <label class="field-label" for="location-input">Preferred Location</label>
-          <input
-            id="location-input"
-            type="text"
-            class="field-input"
-            placeholder="e.g. Dhaka, Bangladesh or Remote"
-          />
-        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Saved Profile & Memory Modal -->
+  <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+    <div class="dialog-head">
+      <h3 id="profile-dialog-title">Saved Profile &amp; Preferences</h3>
+      <button type="button" id="close-profile-btn" class="action-btn action-btn-outline">Close</button>
+    </div>
+    <div class="dialog-body">
+      <p id="profile-summary-text" style="font-size:12.5px; color:var(--muted);">
+        Attach your CV once in chat and your distilled profile will be remembered automatically.
+      </p>
+      <div>
+        <span class="field-label">Saved Skills</span>
+        <div id="saved-skills-wrap" class="job-tags"></div>
       </div>
-      <div class="dialog-foot">
-        <button type="button" id="clear-memory-btn" class="action-btn action-btn-outline" style="color:var(--rose);">
-          Clear Memory
-        </button>
-        <button type="button" id="save-prefs-btn" class="action-btn action-btn-solid">
-          Save Preferences
-        </button>
+      <div>
+        <label class="field-label" for="linkedin-handle-input">LinkedIn Username or URL (Optional)</label>
+        <input id="linkedin-handle-input" type="text" class="field-input"
+          placeholder="e.g. nabil-hasan or https://linkedin.com/in/..." />
       </div>
-    </dialog>
-
-    <!-- Human-in-the-Loop HR Outreach Approval Dialog -->
-    <dialog id="hr-dialog" aria-labelledby="hr-dialog-title">
-      <div class="dialog-head">
-        <h3 id="hr-dialog-title">Approve Recruiter Outreach</h3>
-        <span id="hr-verify-pill" class="assistant-badge">Verification</span>
+      <div>
+        <label class="field-label" for="interests-input">Interests (Comma separated)</label>
+        <input id="interests-input" type="text" class="field-input"
+          placeholder="e.g. Remote Work, Backend Engineering, AI Agents" />
       </div>
-      <div class="dialog-body">
-        <div id="hr-verify-banner" class="verify-banner warn"></div>
-        <div>
-          <span class="field-label">Recipient</span>
-          <p id="hr-recipient-line" style="font-size:13px; font-weight:600;"></p>
-        </div>
-        <div>
-          <label class="field-label" for="hr-message-textarea">Message (Editable before sending)</label>
-          <textarea id="hr-message-textarea" class="field-textarea"></textarea>
-        </div>
+      <div>
+        <label class="field-label" for="location-input">Preferred Location</label>
+        <input id="location-input" type="text" class="field-input" placeholder="e.g. Dhaka, Bangladesh or Remote" />
       </div>
-      <div class="dialog-foot">
-        <button type="button" id="reject-hr-btn" class="action-btn action-btn-outline">Reject</button>
-        <button type="button" id="approve-hr-btn" class="action-btn action-btn-solid">Approve &amp; Send</button>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" id="clear-memory-btn" class="action-btn action-btn-outline" style="color:var(--rose);">
+        Clear Memory
+      </button>
+      <button type="button" id="save-prefs-btn" class="action-btn action-btn-solid">
+        Save Preferences
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Human-in-the-Loop HR Outreach Approval Dialog -->
+  <dialog id="hr-dialog" aria-labelledby="hr-dialog-title">
+    <div class="dialog-head">
+      <h3 id="hr-dialog-title">Approve Recruiter Outreach</h3>
+      <span id="hr-verify-pill" class="assistant-badge">Verification</span>
+    </div>
+    <div class="dialog-body">
+      <div id="hr-verify-banner" class="verify-banner warn"></div>
+      <div>
+        <span class="field-label">Recipient</span>
+        <p id="hr-recipient-line" style="font-size:13px; font-weight:600;"></p>
       </div>
-    </dialog>
+      <div>
+        <label class="field-label" for="hr-message-textarea">Message (Editable before sending)</label>
+        <textarea id="hr-message-textarea" class="field-textarea"></textarea>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" id="reject-hr-btn" class="action-btn action-btn-outline">Reject</button>
+      <button type="button" id="approve-hr-btn" class="action-btn action-btn-solid">Approve &amp; Send</button>
+    </div>
+  </dialog>
 
-    <script>
-      const API_BASE = window.location.origin.startsWith("http") ? "" : "http://localhost:3002";
-      const USER_ID = "default_user";
-      const SESSION_ID =
-        "chat_" +
-        (sessionStorage.getItem("jp_chat_sid") ||
-          (() => {
-            const id = String(Date.now());
-            sessionStorage.setItem("jp_chat_sid", id);
-            return id;
-          })());
+  <script>
+    const API_BASE = window.location.origin.startsWith("http") ? "" : "http://localhost:3002";
+    const USER_ID = "default_user";
+    const SESSION_ID =
+      "chat_" +
+      (sessionStorage.getItem("jp_chat_sid") ||
+        (() => {
+          const id = String(Date.now());
+          sessionStorage.setItem("jp_chat_sid", id);
+          return id;
+        })());
 
-      let activeIntent = null;
-      let attachedFile = null;
-      let attachedBase64 = "";
-      let savedSkillsCache = [];
-      let lastUserPrompt = "";
-      let lastPastedJd = "";
+    let activeIntent = null;
+    let attachedFile = null;
+    let attachedBase64 = "";
+    let intakeFile = null;
+    let intakeBase64 = "";
+    let hasSavedProfile = false;
+    let editingIntakeManually = false;
+    let savedSkillsCache = [];
+    let lastUserPrompt = "";
+    let lastPastedJd = "";
 
-      const profilePillBtn = document.getElementById("profile-pill-btn");
-      const starterExample = document.getElementById("starter-example");
-      const liveTurns = document.getElementById("live-turns");
-      const chatForm = document.getElementById("chat-form");
-      const messageInput = document.getElementById("career-message");
-      const sendBtn = document.getElementById("send-btn");
-      const cvFileInput = document.getElementById("cv-file-input");
-      const attachCvBtn = document.getElementById("attach-cv-btn");
-      const attachmentBar = document.getElementById("attachment-bar");
-      const attachmentLabel = document.getElementById("attachment-label");
-      const removeAttachmentBtn = document.getElementById("remove-attachment-btn");
+    const profilePillBtn = document.getElementById("profile-pill-btn");
+    const profileIntakeCard = document.getElementById("profile-intake-card");
+    const savedProfileBar = document.getElementById("saved-profile-bar");
+    const intakeCvFile = document.getElementById("intake-cv-file");
+    const intakeCvDropzone = document.getElementById("intake-cv-dropzone");
+    const intakeCvLabel = document.getElementById("intake-cv-label");
+    const intakeCvClear = document.getElementById("intake-cv-clear");
+    const intakeLinkedinInput = document.getElementById("intake-linkedin-input");
+    const intakeStatusHint = document.getElementById("intake-status-hint");
+    const analyzeProfileBtn = document.getElementById("analyze-profile-btn");
+    const editIntakeBtn = document.getElementById("edit-intake-btn");
+    const collapseIntakeBtn = document.getElementById("collapse-intake-btn");
+    const liveTurns = document.getElementById("live-turns");
+    const chatForm = document.getElementById("chat-form");
+    const messageInput = document.getElementById("career-message");
+    const sendBtn = document.getElementById("send-btn");
+    const cvFileInput = document.getElementById("cv-file-input");
+    const attachCvBtn = document.getElementById("attach-cv-btn");
+    const attachmentBar = document.getElementById("attachment-bar");
+    const attachmentLabel = document.getElementById("attachment-label");
+    const removeAttachmentBtn = document.getElementById("remove-attachment-btn");
 
-      const profileDialog = document.getElementById("profile-dialog");
-      const hrDialog = document.getElementById("hr-dialog");
+    const profileDialog = document.getElementById("profile-dialog");
+    const hrDialog = document.getElementById("hr-dialog");
 
-      function escapeHtml(str) {
-        return String(str || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
-      function formatMarkdown(md) {
-        let safe = escapeHtml(md);
-        safe = safe.replace(/^###\s+(.+)$/gm, "<h3>$1</h3>");
-        safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-        safe = safe.replace(
-          /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
-          '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-        );
-        return safe.replace(/\n/g, "<br />");
-      }
+    function formatMarkdown(md) {
+      let safe = escapeHtml(md);
+      safe = safe.replace(/^---+\s*$/gm, '<hr style="border:none;border-top:1px solid var(--line);margin:8px 0;" />');
+      safe = safe.replace(/^#{2,4}\s+(.+)$/gm, "<h3>$1</h3>");
+      safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/^\s*[\*\-]\s+(.+)$/gm, "• $1");
+      safe = safe.replace(
+        /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+      );
+      return safe.replace(/\n/g, "<br />");
+    }
 
-      // Auto-resize textarea
-      function autoResizeTextarea() {
-        messageInput.style.height = "auto";
-        messageInput.style.height = Math.min(messageInput.scrollHeight, 150) + "px";
-      }
-      messageInput.addEventListener("input", () => {
-        autoResizeTextarea();
-        if (!messageInput.value.trim()) setChipIntent(null);
-      });
-
-      messageInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-          e.preventDefault();
-          chatForm.requestSubmit();
-        }
-      });
-
-      function setChipIntent(intent) {
-        activeIntent = intent;
-        document.querySelectorAll(".suggestion-chip").forEach((btn) => {
-          btn.setAttribute("aria-pressed", String(btn.dataset.intent === intent));
-        });
-      }
-
-      document.querySelectorAll(".suggestion-chip").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const intent = btn.dataset.intent;
-          const prompt = btn.dataset.prompt || "";
-          setChipIntent(intent);
-          messageInput.value = prompt;
-          autoResizeTextarea();
-          if (btn.dataset.instant === "true") {
-            chatForm.requestSubmit();
-          } else {
-            messageInput.focus();
-          }
-        });
-      });
-
-      // CV File Attachment
-      attachCvBtn.addEventListener("click", () => cvFileInput.click());
-      cvFileInput.addEventListener("change", () => {
-        const file = cvFileInput.files?.[0];
-        cvFileInput.value = "";
-        if (!file) return;
-        attachedFile = file;
-        attachmentLabel.textContent = `${file.name} · ready to analyze`;
-        attachmentBar.classList.remove("hidden");
-
-        const reader = new FileReader();
-        reader.onload = () => {
-          attachedBase64 = String(reader.result || "");
-        };
-        reader.readAsDataURL(file);
-      });
-
-      removeAttachmentBtn.addEventListener("click", () => {
-        attachedFile = null;
-        attachedBase64 = "";
-        attachmentBar.classList.add("hidden");
-        messageInput.focus();
-      });
-
-      // Load Long-Term Memory status
-      async function refreshMemoryStatus() {
+    function buildSourceSectionHtml(ragContext) {
+      const raw = ragContext?.web_snippets || [];
+      const seen = new Set();
+      const unique = [];
+      for (const s of raw) {
+        if (!s?.url || seen.has(s.url)) continue;
+        seen.add(s.url);
+        let domain = "";
         try {
-          const res = await fetch(
-            `${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}`
-          );
-          if (!res.ok) return;
-          const data = await res.json();
-          const lt = data.long_term;
-          const skillsWrap = document.getElementById("saved-skills-wrap");
-          const summaryEl = document.getElementById("profile-summary-text");
+          domain = new URL(s.url).hostname.replace(/^www\./, "");
+        } catch (_) { }
+        unique.push({ title: s.title || domain || s.url, url: s.url, domain });
+      }
+      if (!unique.length) return "";
 
-          if (lt && (lt.skills?.length || lt.profile_summary)) {
-            savedSkillsCache = lt.skills || [];
-            const name = lt.user_info?.full_name || "Ready";
-            profilePillBtn.textContent = `Saved profile · ${name}`;
-            profilePillBtn.classList.add("ready");
-            summaryEl.textContent = lt.profile_summary || `Saved profile for ${name}`;
-            skillsWrap.innerHTML =
-              savedSkillsCache.map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("") ||
-              '<span class="assistant-badge">No skills saved yet</span>';
-            document.getElementById("interests-input").value = (lt.interests || []).join(", ");
-            document.getElementById("location-input").value = lt.user_info?.location || "";
+      const items = unique
+        .slice(0, 5)
+        .map(
+          (s, idx) => `
+          <li class="source-item">
+            <span class="source-num">[${idx + 1}]</span>
+            <a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)}</a>
+            ${s.domain ? `<span class="source-domain">(${escapeHtml(s.domain)})</span>` : ""}
+          </li>
+        `
+        )
+        .join("");
+
+      return `
+        <section class="source-card" aria-label="Source references">
+          <h3 class="source-card-title">Source</h3>
+          <ul class="source-list">${items}</ul>
+        </section>
+      `;
+    }
+
+    // Auto-resize textarea
+    function autoResizeTextarea() {
+      messageInput.style.height = "auto";
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 150) + "px";
+    }
+    messageInput.addEventListener("input", () => {
+      autoResizeTextarea();
+      if (!messageInput.value.trim()) setChipIntent(null);
+    });
+
+    messageInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        chatForm.requestSubmit();
+      }
+    });
+
+    function setChipIntent(intent) {
+      activeIntent = intent;
+      document.querySelectorAll(".suggestion-chip").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.intent === intent));
+      });
+    }
+
+    document.querySelectorAll(".suggestion-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const intent = btn.dataset.intent;
+        const prompt = btn.dataset.prompt || "";
+        setChipIntent(intent);
+        messageInput.value = prompt;
+        autoResizeTextarea();
+        if (btn.dataset.instant === "true") {
+          chatForm.requestSubmit();
+        } else {
+          messageInput.focus();
+        }
+      });
+    });
+
+    // Resume & LinkedIn Intake Section Controls
+    function loadIntakeFile(file) {
+      if (!file) return;
+      intakeFile = file;
+      intakeCvLabel.textContent = `${file.name} · Ready`;
+      intakeCvDropzone.classList.add("has-file");
+      intakeCvClear.classList.remove("hidden");
+      intakeStatusHint.style.color = "var(--muted)";
+      intakeStatusHint.textContent = `Selected ${file.name}. Click "Analyze & Save Profile" to process.`;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        intakeBase64 = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearIntakeFile() {
+      intakeFile = null;
+      intakeBase64 = "";
+      intakeCvFile.value = "";
+      intakeCvLabel.textContent = "Upload or drop your CV file…";
+      intakeCvDropzone.classList.remove("has-file");
+      intakeCvClear.classList.add("hidden");
+    }
+
+    intakeCvDropzone.addEventListener("click", (e) => {
+      if (e.target === intakeCvClear) return;
+      intakeCvFile.click();
+    });
+    intakeCvDropzone.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target !== intakeCvClear) {
+        e.preventDefault();
+        intakeCvFile.click();
+      }
+    });
+    intakeCvFile.addEventListener("change", () => {
+      const file = intakeCvFile.files?.[0];
+      if (file) loadIntakeFile(file);
+    });
+    intakeCvClear.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearIntakeFile();
+    });
+
+    intakeCvDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      intakeCvDropzone.classList.add("dragover");
+    });
+    intakeCvDropzone.addEventListener("dragleave", () => {
+      intakeCvDropzone.classList.remove("dragover");
+    });
+    intakeCvDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      intakeCvDropzone.classList.remove("dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) loadIntakeFile(file);
+    });
+
+    // Keep LinkedIn inputs synced
+    const storedLinkedin = localStorage.getItem("jp_linkedin_handle") || "";
+    if (storedLinkedin) {
+      intakeLinkedinInput.value = storedLinkedin;
+      document.getElementById("linkedin-handle-input").value = storedLinkedin;
+    }
+
+    intakeLinkedinInput.addEventListener("input", () => {
+      const val = intakeLinkedinInput.value.trim();
+      document.getElementById("linkedin-handle-input").value = val;
+      if (val) localStorage.setItem("jp_linkedin_handle", val);
+      else localStorage.removeItem("jp_linkedin_handle");
+    });
+
+    document.getElementById("linkedin-handle-input").addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      intakeLinkedinInput.value = val;
+      if (val) localStorage.setItem("jp_linkedin_handle", val);
+      else localStorage.removeItem("jp_linkedin_handle");
+    });
+
+    editIntakeBtn.addEventListener("click", () => {
+      editingIntakeManually = true;
+      savedProfileBar.classList.add("hidden");
+      profileIntakeCard.classList.remove("hidden");
+      collapseIntakeBtn.classList.remove("hidden");
+    });
+
+    collapseIntakeBtn.addEventListener("click", () => {
+      editingIntakeManually = false;
+      if (hasSavedProfile) {
+        profileIntakeCard.classList.add("hidden");
+        savedProfileBar.classList.remove("hidden");
+      }
+    });
+
+    analyzeProfileBtn.addEventListener("click", async () => {
+      const liVal = intakeLinkedinInput.value.trim();
+      if (!intakeFile && !liVal) {
+        intakeStatusHint.style.color = "var(--rose)";
+        intakeStatusHint.textContent = "Please choose a Resume/CV file or enter your LinkedIn URL/username first.";
+        return;
+      }
+
+      const fileToSend = intakeFile;
+      const base64ToSend = intakeBase64;
+      editingIntakeManually = false;
+
+      const summaryParts = [];
+      if (fileToSend) summaryParts.push(`Resume (${fileToSend.name})`);
+      if (liVal) summaryParts.push(`LinkedIn (${liVal})`);
+      const prompt = `Analyze and summarize my ${summaryParts.join(" and ")} skills and career profile.`;
+      lastUserPrompt = prompt;
+
+      appendUserTurn({
+        text: prompt,
+        filename: fileToSend?.name,
+        linkedinRef: liVal,
+      });
+
+      clearIntakeFile();
+      analyzeProfileBtn.disabled = true;
+
+      await sendToBackend({
+        promptText: prompt,
+        fileBase64: base64ToSend,
+        filename: fileToSend?.name || "",
+        mimeType: fileToSend?.type || "",
+        linkedinOverride: liVal,
+      });
+
+      analyzeProfileBtn.disabled = false;
+    });
+
+    // CV File Attachment (Bottom Composer)
+    attachCvBtn.addEventListener("click", () => cvFileInput.click());
+    cvFileInput.addEventListener("change", () => {
+      const file = cvFileInput.files?.[0];
+      cvFileInput.value = "";
+      if (!file) return;
+      attachedFile = file;
+      attachmentLabel.textContent = `${file.name} · ready to analyze`;
+      attachmentBar.classList.remove("hidden");
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        attachedBase64 = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    removeAttachmentBtn.addEventListener("click", () => {
+      attachedFile = null;
+      attachedBase64 = "";
+      attachmentBar.classList.add("hidden");
+      messageInput.focus();
+    });
+
+    // Load Long-Term Memory status
+    async function refreshMemoryStatus() {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const lt = data.long_term;
+        const skillsWrap = document.getElementById("saved-skills-wrap");
+        const summaryEl = document.getElementById("profile-summary-text");
+
+        if (lt && (lt.skills?.length || lt.profile_summary)) {
+          hasSavedProfile = true;
+          savedSkillsCache = lt.skills || [];
+          const name = lt.user_info?.full_name || "Ready";
+          profilePillBtn.textContent = `Saved profile · ${name}`;
+          profilePillBtn.classList.add("ready");
+          summaryEl.textContent = lt.profile_summary || `Saved profile for ${name}`;
+          skillsWrap.innerHTML =
+            savedSkillsCache.map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("") ||
+            '<span class="assistant-badge">No skills saved yet</span>';
+          document.getElementById("interests-input").value = (lt.interests || []).join(", ");
+          document.getElementById("location-input").value = lt.user_info?.location || "";
+
+          // Populate compact Active Profile summary bar
+          document.getElementById("active-profile-name").textContent = name;
+          const liVal = intakeLinkedinInput.value.trim();
+          const liBadge = document.getElementById("active-linkedin-badge");
+          if (liVal) {
+            liBadge.textContent = `LinkedIn: ${liVal}`;
+            liBadge.classList.remove("hidden");
           } else {
-            savedSkillsCache = [];
-            profilePillBtn.textContent = "Saved profile · Setup";
-            profilePillBtn.classList.remove("ready");
-            summaryEl.textContent =
-              "Attach your CV once in chat and your distilled profile will be remembered automatically.";
-            skillsWrap.innerHTML = '<span class="assistant-badge">Attach a CV in chat to save skills</span>';
+            liBadge.classList.add("hidden");
           }
-        } catch (_) {}
+          document.getElementById("active-profile-skills").innerHTML = savedSkillsCache
+            .slice(0, 8)
+            .map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`)
+            .join("");
+
+          if (!editingIntakeManually) {
+            profileIntakeCard.classList.add("hidden");
+            savedProfileBar.classList.remove("hidden");
+          }
+        } else {
+          hasSavedProfile = false;
+          savedSkillsCache = [];
+          profilePillBtn.textContent = "No profile yet · Add CV";
+          profilePillBtn.classList.remove("ready");
+          summaryEl.textContent =
+            "Upload your Resume and LinkedIn profile so your skills and target roles are remembered automatically.";
+          skillsWrap.innerHTML = '<span class="assistant-badge">No CV uploaded yet</span>';
+          savedProfileBar.classList.add("hidden");
+          profileIntakeCard.classList.remove("hidden");
+          collapseIntakeBtn.classList.add("hidden");
+        }
+      } catch (_) { }
+    }
+
+    // Detect whether the user pasted a Job Description
+    function extractJobDescriptionIfPresent(text, chosenIntent) {
+      const prefix = "analyze this job description:";
+      if (text.toLowerCase().startsWith(prefix)) {
+        const jd = text.slice(prefix.length).trim();
+        return jd.length > 15 ? jd : "";
+      }
+      if (chosenIntent === "analyze" && text.length > 25) {
+        return text;
+      }
+      const looksLikeJd =
+        text.length > 160 &&
+        /\b(requirements?|qualifications?|responsibilities|experience with|must have|skills?:|we are looking for)\b/i.test(
+          text
+        );
+      return looksLikeJd ? text : "";
+    }
+
+    function buildCoverageHtml(skillGaps, roleTitle, includePlanButton = true) {
+      if (!skillGaps) return "";
+      const matched = skillGaps.matched_skills || [];
+      const missing = (skillGaps.top_missing_skills || []).map((m) => m.skill || m);
+      const total = Math.max(1, matched.length + missing.length);
+      const pct = skillGaps.coverage_pct ?? Math.round((matched.length / total) * 100);
+      const segmentsCount = Math.min(12, Math.max(4, matched.length + missing.length));
+      const filledCount = Math.round((pct / 100) * segmentsCount);
+
+      let segs = "";
+      for (let i = 0; i < segmentsCount; i++) {
+        segs += `<span class="meter-seg ${i < filledCount ? "filled" : ""}"></span>`;
       }
 
-      // Detect whether the user pasted a Job Description
-      function extractJobDescriptionIfPresent(text, chosenIntent) {
-        const prefix = "analyze this job description:";
-        if (text.toLowerCase().startsWith(prefix)) {
-          const jd = text.slice(prefix.length).trim();
-          return jd.length > 15 ? jd : "";
-        }
-        if (chosenIntent === "analyze" && text.length > 25) {
-          return text;
-        }
-        const looksLikeJd =
-          text.length > 160 &&
-          /\b(requirements?|qualifications?|responsibilities|experience with|must have|skills?:|we are looking for)\b/i.test(
-            text
-          );
-        return looksLikeJd ? text : "";
-      }
-
-      function buildCoverageHtml(skillGaps, roleTitle, includePlanButton = true) {
-        if (!skillGaps) return "";
-        const matched = skillGaps.matched_skills || [];
-        const missing = (skillGaps.top_missing_skills || []).map((m) => m.skill || m);
-        const total = Math.max(1, matched.length + missing.length);
-        const pct = skillGaps.coverage_pct ?? Math.round((matched.length / total) * 100);
-        const segmentsCount = Math.min(12, Math.max(4, matched.length + missing.length));
-        const filledCount = Math.round((pct / 100) * segmentsCount);
-
-        let segs = "";
-        for (let i = 0; i < segmentsCount; i++) {
-          segs += `<span class="meter-seg ${i < filledCount ? "filled" : ""}"></span>`;
-        }
-
-        return `
+      return `
           <section class="coverage-card" aria-label="Skill coverage">
             <div class="coverage-top">
               <div>
@@ -1320,42 +1757,39 @@
             </div>
             <div class="coverage-row">
               <span class="coverage-key">To learn</span>
-              ${
-                missing.length
-                  ? missing.slice(0, 8).map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("")
-                  : '<span class="coverage-val">Strong match — no major gaps!</span>'
-              }
+              ${missing.length
+          ? missing.slice(0, 8).map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("")
+          : '<span class="coverage-val">Strong match — no major gaps!</span>'
+        }
             </div>
-            ${
-              includePlanButton
-                ? `<div style="padding-top:4px;">
+            ${includePlanButton
+          ? `<div style="padding-top:4px;">
                      <button type="button" class="action-btn action-btn-primary js-build-plan-btn">
                        <img src="/assets/fa3339d007a3f454.svg" alt="" width="13" height="13" />
                        Build personalized study plan
                      </button>
                    </div>`
-                : ""
-            }
+          : ""
+        }
           </section>
         `;
-      }
+    }
 
-      function buildStudyPlanHtml(plan) {
-        if (!plan || !Array.isArray(plan.weekly_roadmap)) return "";
-        const weeksHtml = plan.weekly_roadmap
-          .map(
-            (w) => `
+    function buildStudyPlanHtml(plan) {
+      if (!plan || !Array.isArray(plan.weekly_roadmap)) return "";
+      const weeksHtml = plan.weekly_roadmap
+        .map(
+          (w) => `
             <div class="study-week">
               <p class="study-week-head">Week ${w.week} · ${escapeHtml(w.focus_skill)}</p>
-              <p class="study-week-sub">${escapeHtml((w.action_items || [])[0] || "")}${
-                w.mini_project ? ` — Mini-project: ${escapeHtml(w.mini_project)}` : ""
-              }</p>
+              <p class="study-week-sub">${escapeHtml((w.action_items || [])[0] || "")}${w.mini_project ? ` — Mini-project: ${escapeHtml(w.mini_project)}` : ""
+            }</p>
             </div>
           `
-          )
-          .join("");
+        )
+        .join("");
 
-        return `
+      return `
           <section class="study-plan-card">
             <h3 class="study-plan-title">
               <img src="/assets/fa3339d007a3f454.svg" alt="" width="14" height="14" />
@@ -1365,18 +1799,23 @@
             ${weeksHtml}
           </section>
         `;
-      }
+    }
 
-      function buildJobsHtml(jobs) {
-        const realJobs = (jobs || []).filter((j) => j.job_id !== "pasted_jd");
-        if (!realJobs.length) return "";
+    function buildJobsHtml(jobs) {
+      const realJobs = (jobs || []).filter((j) => j.job_id !== "pasted_jd");
+      if (!realJobs.length) return "";
 
-        const cards = realJobs
-          .slice(0, 6)
-          .map((job) => {
-            const skills = (job.matched_cv_skills || job.required_skills || []).slice(0, 4);
-            const score = job.match_score ? Math.min(98, Math.max(68, 62 + job.match_score * 3)) : 86;
-            return `
+      const cards = realJobs
+        .slice(0, 6)
+        .map((job) => {
+          const skills = (job.matched_cv_skills?.length ? job.matched_cv_skills : job.required_skills || []).slice(0, 4);
+          const score =
+            typeof job.cv_match_pct === "number"
+              ? job.cv_match_pct
+              : job.match_score
+                ? Math.min(96, Math.max(60, 62 + job.match_score * 3))
+                : 82;
+          return `
               <article class="job-item">
                 <div class="job-item-top">
                   <span class="job-company">${escapeHtml(job.company || "Company")}</span>
@@ -1388,19 +1827,18 @@
                   ${skills.map((s) => `<span class="skill-pill">${escapeHtml(s)}</span>`).join("")}
                 </div>
                 <div class="job-actions">
-                  ${
-                    job.url
-                      ? `<a href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" class="action-btn action-btn-primary">Open on LinkedIn</a>`
-                      : ""
-                  }
+                  ${job.url
+              ? `<a href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" class="action-btn action-btn-primary">Open on LinkedIn</a>`
+              : ""
+            }
                   <button type="button" class="action-btn action-btn-outline js-draft-hr-btn">Draft HR message</button>
                 </div>
               </article>
             `;
-          })
-          .join("");
+        })
+        .join("");
 
-        return `
+      return `
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div class="jobs-list">${cards}</div>
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
@@ -1410,37 +1848,36 @@
             </div>
           </div>
         `;
-      }
+    }
 
-      function appendUserTurn({ text, filename, pastedJd }) {
-        starterExample.classList.add("hidden");
-        const wrapper = document.createElement("article");
-        wrapper.className = "user-msg";
-        wrapper.setAttribute("aria-label", "Your message");
+    function appendUserTurn({ text, filename, linkedinRef, pastedJd }) {
+      const wrapper = document.createElement("article");
+      wrapper.className = "user-msg";
+      wrapper.setAttribute("aria-label", "Your message");
 
-        const displayPrompt = pastedJd && text === pastedJd ? "Analyze this pasted job description against my profile." : text;
+      const displayPrompt = pastedJd && text === pastedJd ? "Analyze this pasted job description against my profile." : text;
 
-        wrapper.innerHTML = `
+      wrapper.innerHTML = `
           <p class="user-label">You</p>
           ${displayPrompt ? `<p class="user-bubble">${escapeHtml(displayPrompt)}</p>` : ""}
           ${filename ? `<p class="user-attachment">Attached CV: <strong>${escapeHtml(filename)}</strong></p>` : ""}
-          ${
-            pastedJd
-              ? `<aside class="jd-aside">
+          ${linkedinRef ? `<p class="user-attachment">LinkedIn: <strong>${escapeHtml(linkedinRef)}</strong></p>` : ""}
+          ${pastedJd
+          ? `<aside class="jd-aside">
                    <p class="jd-aside-label">PASTED JOB DESCRIPTION</p>
                    <p class="jd-aside-text">${escapeHtml(pastedJd)}</p>
                  </aside>`
-              : ""
-          }
+          : ""
+        }
         `;
-        liveTurns.appendChild(wrapper);
-        wrapper.scrollIntoView({ behavior: "smooth", block: "end" });
-      }
+      liveTurns.appendChild(wrapper);
+      wrapper.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
 
-      function appendLoadingAssistantTurn() {
-        const el = document.createElement("article");
-        el.className = "assistant-msg";
-        el.innerHTML = `
+    function appendLoadingAssistantTurn() {
+      const el = document.createElement("article");
+      el.className = "assistant-msg";
+      el.innerHTML = `
           <div class="assistant-avatar">
             <img src="/assets/4cfc7cb60eae78e1.svg" alt="" width="16" height="16" />
           </div>
@@ -1454,74 +1891,90 @@
             </div>
           </div>
         `;
-        liveTurns.appendChild(el);
-        el.scrollIntoView({ behavior: "smooth", block: "end" });
-        return el;
-      }
+      liveTurns.appendChild(el);
+      el.scrollIntoView({ behavior: "smooth", block: "end" });
+      return el;
+    }
 
-      function resolveBadgeLabel(data) {
-        const intent = data.intent_analysis?.intent || data.graph_state?.intent || "career";
-        if (data.graph_state?.parsed_jd) return "Profile + pasted JD";
-        if (intent === "research") return "Live web research";
-        if (intent === "direct") return "Direct answer";
-        if (data.memory?.long_term_used) return "Saved memory feed";
-        if (data.memory?.long_term_saved) return "CV analyzed + saved";
-        return "Live LinkedIn MCP";
-      }
+    function resolveBadgeLabel(data) {
+      const intent = data.intent_analysis?.intent || data.graph_state?.intent || "career";
+      if (data.graph_state?.parsed_jd?.source?.includes("linkedin")) return "Live LinkedIn JD + Profile";
+      if (data.graph_state?.parsed_jd) return "Profile + pasted JD";
+      if (intent === "research") return "Live web research";
+      if (intent === "direct") return "Direct answer";
+      if (data.memory?.long_term_used) return "Saved memory feed";
+      if (data.memory?.long_term_saved) return "CV analyzed + saved";
+      return "Live LinkedIn MCP";
+    }
 
-      async function sendToBackend({
-        promptText,
-        pastedJd = "",
-        fileBase64 = "",
-        filename = "",
-        mimeType = "",
-        extraFlags = {},
-      }) {
-        const loadingEl = appendLoadingAssistantTurn();
-        sendBtn.disabled = true;
+    async function sendToBackend({
+      promptText,
+      pastedJd = "",
+      fileBase64 = "",
+      filename = "",
+      mimeType = "",
+      linkedinOverride = "",
+      extraFlags = {},
+    }) {
+      const loadingEl = appendLoadingAssistantTurn();
+      sendBtn.disabled = true;
 
-        try {
-          const linkedinHandle = document.getElementById("linkedin-handle-input").value.trim();
-          const res = await fetch(`${API_BASE}/api/orchestrator/cv-linkedin`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user_id: USER_ID,
-              session_id: SESSION_ID,
-              intention: promptText || "Analyze my CV and find matching LinkedIn jobs",
-              job_description: pastedJd || undefined,
-              file_base64: fileBase64 || undefined,
-              filename: filename || undefined,
-              mime_type: mimeType || undefined,
-              linkedin_username: linkedinHandle || undefined,
-              ...extraFlags,
-            }),
-          });
+      try {
+        const linkedinHandle =
+          linkedinOverride ||
+          (!hasSavedProfile
+            ? intakeLinkedinInput.value.trim() || document.getElementById("linkedin-handle-input").value.trim()
+            : "");
+        const res = await fetch(`${API_BASE}/api/orchestrator/cv-linkedin`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: USER_ID,
+            session_id: SESSION_ID,
+            intention: promptText || "Analyze my CV and find matching LinkedIn jobs",
+            job_description: pastedJd || undefined,
+            file_base64: fileBase64 || undefined,
+            filename: filename || undefined,
+            mime_type: mimeType || undefined,
+            linkedin_username: linkedinHandle || undefined,
+            ...extraFlags,
+          }),
+        });
 
-          const data = await res.json();
-          if (!res.ok || !data.success) {
-            throw new Error(data.error || "Request could not be completed.");
-          }
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || "Request could not be completed.");
+        }
 
-          const st = data.graph_state || {};
-          const badge = resolveBadgeLabel(data);
-          const roleTitle =
-            st.parsed_jd?.title ||
-            st.merged_profile?.target_roles?.[0] ||
-            st.matched_jobs?.[0]?.title ||
-            "Target Role";
+        const st = data.graph_state || {};
+        const badge = resolveBadgeLabel(data);
+        const roleTitle =
+          (st.parsed_jd?.title && st.parsed_jd?.company && st.parsed_jd.company !== "Target Company"
+            ? `${st.parsed_jd.title} · ${st.parsed_jd.company}`
+            : st.parsed_jd?.title) ||
+          st.merged_profile?.target_roles?.[0] ||
+          st.matched_jobs?.[0]?.title ||
+          "Target Role";
 
-          const hasPlan = Boolean(st.improvement_plan);
-          const coverageHtml = buildCoverageHtml(st.skill_gaps, roleTitle, !hasPlan);
-          const planHtml = buildStudyPlanHtml(st.improvement_plan);
-          const jobsHtml = buildJobsHtml(st.matched_jobs);
+        const hasPlan = Boolean(st.improvement_plan);
+        const coverageHtml = buildCoverageHtml(st.skill_gaps, roleTitle, !hasPlan);
+        const planHtml = buildStudyPlanHtml(st.improvement_plan);
+        const jobsHtml = buildJobsHtml(st.matched_jobs);
+        const sourceHtml = buildSourceSectionHtml(st.rag_context);
 
-          const replyText =
-            data.final_reply ||
-            st.final_response ||
-            (st.pending_question?.question ? st.pending_question.question : "Here are your updated results.");
+        let replyText =
+          data.final_reply ||
+          st.final_response ||
+          (st.pending_question?.question ? st.pending_question.question : "Here are your updated results.");
 
-          loadingEl.innerHTML = `
+        // Strip trailing markdown Source/Sources block from explanation when dedicated Source card is rendered below
+        if (sourceHtml) {
+          replyText = replyText
+            .replace(/\n+(?:#{1,4}\s*|\*\*)?(?:Sources?|References?):?\*\*?\s*\n[\s\S]*$/i, "")
+            .trim();
+        }
+
+        loadingEl.innerHTML = `
             <div class="assistant-avatar">
               <img src="/assets/4cfc7cb60eae78e1.svg" alt="" width="16" height="16" />
             </div>
@@ -1534,45 +1987,46 @@
               ${coverageHtml}
               ${planHtml}
               ${jobsHtml}
+              ${sourceHtml}
             </div>
           `;
 
-          // Bind interactive follow-up buttons inside this assistant turn
-          loadingEl.querySelectorAll(".js-check-gaps-btn").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              btn.disabled = true;
-              appendUserTurn({ text: "Check my skill gaps for these matched jobs" });
-              await sendToBackend({
-                promptText: lastUserPrompt || "Check my skill gaps",
-                extraFlags: { wants_gap_analysis: true },
-              });
+        // Bind interactive follow-up buttons inside this assistant turn
+        loadingEl.querySelectorAll(".js-check-gaps-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            appendUserTurn({ text: "Check my skill gaps for these matched jobs" });
+            await sendToBackend({
+              promptText: lastUserPrompt || "Check my skill gaps",
+              extraFlags: { wants_gap_analysis: true },
             });
           });
+        });
 
-          loadingEl.querySelectorAll(".js-build-plan-btn").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              btn.disabled = true;
-              appendUserTurn({ text: "Yes, build my personalized study plan" });
-              await sendToBackend({
-                promptText: lastUserPrompt || "Build my personalized study plan",
-                pastedJd: lastPastedJd,
-                extraFlags: { wants_gap_analysis: true, wants_improvement_plan: true },
-              });
+        loadingEl.querySelectorAll(".js-build-plan-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            appendUserTurn({ text: "Yes, build my personalized study plan" });
+            await sendToBackend({
+              promptText: lastUserPrompt || "Build my personalized study plan",
+              pastedJd: lastPastedJd,
+              extraFlags: { wants_gap_analysis: true, wants_improvement_plan: true },
             });
           });
+        });
 
-          loadingEl.querySelectorAll(".js-draft-hr-btn").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              btn.disabled = true;
-              await requestHrDraftPreview();
-              btn.disabled = false;
-            });
+        loadingEl.querySelectorAll(".js-draft-hr-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            await requestHrDraftPreview();
+            btn.disabled = false;
           });
+        });
 
-          await refreshMemoryStatus();
-          loadingEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } catch (err) {
-          loadingEl.innerHTML = `
+        await refreshMemoryStatus();
+        loadingEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (err) {
+        loadingEl.innerHTML = `
             <div class="assistant-avatar" style="background:var(--rose-soft);">
               <img src="/assets/4cfc7cb60eae78e1.svg" alt="" width="16" height="16" />
             </div>
@@ -1584,155 +2038,163 @@
               <p class="assistant-text" style="color:var(--rose);">${escapeHtml(err.message)}</p>
             </div>
           `;
-        } finally {
-          sendBtn.disabled = false;
-        }
+      } finally {
+        sendBtn.disabled = false;
       }
+    }
 
-      // Human-in-the-Loop HR Outreach Draft + 3-Point Verification Preview
-      async function requestHrDraftPreview() {
-        const loadingEl = appendLoadingAssistantTurn();
-        try {
-          const res = await fetch(`${API_BASE}/api/orchestrator/cv-linkedin`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user_id: USER_ID,
-              session_id: SESSION_ID,
-              intention: lastUserPrompt || "Draft HR outreach message for top matched job",
-              wants_hr_outreach: true,
-              hr_message_approved: false,
-            }),
-          });
-          const data = await res.json();
-          loadingEl.remove();
-
-          const draft = data.graph_state?.hr_message_draft;
-          if (!draft) {
-            appendUserTurn({ text: "Draft HR outreach message" });
-            await sendToBackend({ promptText: "Search matching jobs first so we can verify an HR contact" });
-            return;
-          }
-
-          const verifyPill = document.getElementById("hr-verify-pill");
-          const verifyBanner = document.getElementById("hr-verify-banner");
-          const recipientLine = document.getElementById("hr-recipient-line");
-          const editor = document.getElementById("hr-message-textarea");
-          const approveBtn = document.getElementById("approve-hr-btn");
-
-          recipientLine.textContent = draft.recipient_username
-            ? `${draft.recipient_name || draft.recipient_username} (@${draft.recipient_username}) · ${draft.company}`
-            : `No verified recruiter handle found for ${draft.company}`;
-          editor.value = draft.message || "";
-
-          if (draft.can_send && draft.recipient_verified) {
-            verifyPill.textContent = "Verified Recruiter";
-            verifyPill.style.background = "var(--emerald-soft)";
-            verifyPill.style.color = "var(--emerald)";
-            verifyBanner.className = "verify-banner ok";
-            verifyBanner.textContent =
-              "3-point check passed: Recruiter identity, HR/Talent role, and company affiliation verified.";
-            approveBtn.disabled = false;
-          } else {
-            verifyPill.textContent = "Send Blocked";
-            verifyPill.style.background = "var(--amber-soft)";
-            verifyPill.style.color = "var(--amber)";
-            verifyBanner.className = "verify-banner warn";
-            verifyBanner.textContent =
-              draft.block_reason ||
-              "Recipient could not be verified as an active HR recruiter at this company. Sending is blocked for your safety — copy the draft manually if needed.";
-            approveBtn.disabled = true;
-          }
-
-          hrDialog.showModal();
-        } catch (err) {
-          loadingEl.remove();
-        }
-      }
-
-      document.getElementById("reject-hr-btn").addEventListener("click", () => hrDialog.close());
-      document.getElementById("approve-hr-btn").addEventListener("click", async () => {
-        hrDialog.close();
-        appendUserTurn({ text: "Approved recruiter outreach message" });
-        await sendToBackend({
-          promptText: lastUserPrompt || "Send approved HR message",
-          extraFlags: { wants_hr_outreach: true, hr_message_approved: true },
+    // Human-in-the-Loop HR Outreach Draft + 3-Point Verification Preview
+    async function requestHrDraftPreview() {
+      const loadingEl = appendLoadingAssistantTurn();
+      try {
+        const res = await fetch(`${API_BASE}/api/orchestrator/cv-linkedin`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: USER_ID,
+            session_id: SESSION_ID,
+            intention: lastUserPrompt || "Draft HR outreach message for top matched job",
+            wants_hr_outreach: true,
+            hr_message_approved: false,
+          }),
         });
-      });
+        const data = await res.json();
+        loadingEl.remove();
 
-      // Form Submit
-      chatForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const rawText = messageInput.value.trim();
-        if (!rawText && !attachedFile) {
-          messageInput.focus();
+        const draft = data.graph_state?.hr_message_draft;
+        if (!draft) {
+          appendUserTurn({ text: "Draft HR outreach message" });
+          await sendToBackend({ promptText: "Search matching jobs first so we can verify an HR contact" });
           return;
         }
 
-        const currentIntent = activeIntent;
-        const pastedJd = extractJobDescriptionIfPresent(rawText, currentIntent);
-        const fileToSend = attachedFile;
-        const base64ToSend = attachedBase64;
+        const verifyPill = document.getElementById("hr-verify-pill");
+        const verifyBanner = document.getElementById("hr-verify-banner");
+        const recipientLine = document.getElementById("hr-recipient-line");
+        const editor = document.getElementById("hr-message-textarea");
+        const approveBtn = document.getElementById("approve-hr-btn");
 
-        lastUserPrompt = rawText || `Analyze attached CV (${fileToSend?.name})`;
-        lastPastedJd = pastedJd;
+        recipientLine.textContent = draft.recipient_username
+          ? `${draft.recipient_name || draft.recipient_username} (@${draft.recipient_username}) · ${draft.company}`
+          : `No verified recruiter handle found for ${draft.company}`;
+        editor.value = draft.message || "";
 
-        appendUserTurn({
-          text: rawText,
-          filename: fileToSend?.name,
-          pastedJd,
-        });
+        if (draft.can_send && draft.recipient_verified) {
+          verifyPill.textContent = "Verified Recruiter";
+          verifyPill.style.background = "var(--emerald-soft)";
+          verifyPill.style.color = "var(--emerald)";
+          verifyBanner.className = "verify-banner ok";
+          verifyBanner.textContent =
+            "3-point check passed: Recruiter identity, HR/Talent role, and company affiliation verified.";
+          approveBtn.disabled = false;
+        } else {
+          verifyPill.textContent = "Send Blocked";
+          verifyPill.style.background = "var(--amber-soft)";
+          verifyPill.style.color = "var(--amber)";
+          verifyBanner.className = "verify-banner warn";
+          verifyBanner.textContent =
+            draft.block_reason ||
+            "Recipient could not be verified as an active HR recruiter at this company. Sending is blocked for your safety — copy the draft manually if needed.";
+          approveBtn.disabled = true;
+        }
 
-        // Reset composer
-        messageInput.value = "";
-        autoResizeTextarea();
-        setChipIntent(null);
-        attachedFile = null;
-        attachedBase64 = "";
-        attachmentBar.classList.add("hidden");
+        hrDialog.showModal();
+      } catch (err) {
+        loadingEl.remove();
+      }
+    }
 
-        await sendToBackend({
-          promptText: lastUserPrompt,
-          pastedJd,
-          fileBase64: base64ToSend,
-          filename: fileToSend?.name || "",
-          mimeType: fileToSend?.type || "",
-        });
+    document.getElementById("reject-hr-btn").addEventListener("click", () => hrDialog.close());
+    document.getElementById("approve-hr-btn").addEventListener("click", async () => {
+      hrDialog.close();
+      appendUserTurn({ text: "Approved recruiter outreach message" });
+      await sendToBackend({
+        promptText: lastUserPrompt || "Send approved HR message",
+        extraFlags: { wants_hr_outreach: true, hr_message_approved: true },
+      });
+    });
+
+    // Form Submit
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rawText = messageInput.value.trim();
+      const fileToSend = attachedFile || intakeFile;
+      const base64ToSend = attachedFile ? attachedBase64 : intakeBase64;
+
+      if (!rawText && !fileToSend) {
+        messageInput.focus();
+        return;
+      }
+
+      const currentIntent = activeIntent;
+      const pastedJd = extractJobDescriptionIfPresent(rawText, currentIntent);
+
+      lastUserPrompt = rawText || `Analyze attached CV (${fileToSend?.name})`;
+      lastPastedJd = pastedJd;
+
+      appendUserTurn({
+        text: rawText,
+        filename: fileToSend?.name,
+        pastedJd,
       });
 
-      // Profile & Memory Dialog Controls
-      profilePillBtn.addEventListener("click", async () => {
-        await refreshMemoryStatus();
-        profileDialog.showModal();
-      });
-      document.getElementById("close-profile-btn").addEventListener("click", () => profileDialog.close());
+      // Reset composer & pending intake file if consumed
+      messageInput.value = "";
+      autoResizeTextarea();
+      setChipIntent(null);
+      attachedFile = null;
+      attachedBase64 = "";
+      attachmentBar.classList.add("hidden");
+      if (intakeFile) clearIntakeFile();
 
-      document.getElementById("save-prefs-btn").addEventListener("click", async () => {
-        const interests = document
-          .getElementById("interests-input")
-          .value.split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const location = document.getElementById("location-input").value.trim();
-        await fetch(`${API_BASE}/api/orchestrator/memory/interests`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: USER_ID, interests, location }),
-        });
-        await refreshMemoryStatus();
-        profileDialog.close();
+      await sendToBackend({
+        promptText: lastUserPrompt,
+        pastedJd,
+        fileBase64: base64ToSend,
+        filename: fileToSend?.name || "",
+        mimeType: fileToSend?.type || "",
       });
+    });
 
-      document.getElementById("clear-memory-btn").addEventListener("click", async () => {
-        await fetch(
-          `${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}&scope=all`,
-          { method: "DELETE" }
-        );
-        await refreshMemoryStatus();
-        profileDialog.close();
+    // Profile & Memory Dialog Controls
+    profilePillBtn.addEventListener("click", async () => {
+      await refreshMemoryStatus();
+      profileDialog.showModal();
+    });
+    document.getElementById("close-profile-btn").addEventListener("click", () => profileDialog.close());
+
+    document.getElementById("save-prefs-btn").addEventListener("click", async () => {
+      const interests = document
+        .getElementById("interests-input")
+        .value.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const location = document.getElementById("location-input").value.trim();
+      await fetch(`${API_BASE}/api/orchestrator/memory/interests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER_ID, interests, location }),
       });
+      await refreshMemoryStatus();
+      profileDialog.close();
+    });
 
-      refreshMemoryStatus();
-    </script>
-  </body>
+    document.getElementById("clear-memory-btn").addEventListener("click", async () => {
+      await fetch(
+        `${API_BASE}/api/orchestrator/memory?userId=${encodeURIComponent(USER_ID)}&sessionId=${encodeURIComponent(SESSION_ID)}&scope=all`,
+        { method: "DELETE" }
+      );
+      localStorage.removeItem("jp_linkedin_handle");
+      intakeLinkedinInput.value = "";
+      document.getElementById("linkedin-handle-input").value = "";
+      clearIntakeFile();
+      editingIntakeManually = false;
+      await refreshMemoryStatus();
+      profileDialog.close();
+    });
+
+    refreshMemoryStatus();
+  </script>
+</body>
+
 </html>
