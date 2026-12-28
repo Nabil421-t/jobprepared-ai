@@ -9,7 +9,6 @@
 
 import path from "path";
 import { fileURLToPath } from "url";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,38 +18,7 @@ dotenv.config({ path: path.join(__dirname, "..", "..", "..", ".env") });
 
 import { getLinkedInMCPClient } from "../mcp/mcp_client.js";
 import { withLangSmithTrace } from "../config/langsmith_config.js";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-
-/**
- * Resilient Gemini invocation with LangSmith tracing & automatic 429 retry
- */
-const invokeAgent2LLMTraced = withLangSmithTrace(
-    async function invokeAgent2LLM(params) {
-        for (let attempt = 1; attempt <= 3; attempt++) {
-            try {
-                return await ai.models.generateContent(params);
-            } catch (err) {
-                const isRateLimit =
-                    err.message?.includes("429") ||
-                    err.message?.includes("RESOURCE_EXHAUSTED") ||
-                    err.message?.includes("503");
-                if (isRateLimit && attempt < 3) {
-                    console.warn(`⚠️ [Agent 2 Gemini Rate Limit]. Retrying (${attempt}/3) in 2.5s...`);
-                    await new Promise((r) => setTimeout(r, 2500));
-                    continue;
-                }
-                throw err;
-            }
-        }
-    },
-    {
-        name: `Agent-2-Gemini-Tool-Caller (${GEMINI_MODEL})`,
-        run_type: "llm",
-        metadata: { provider: "google-genai", model: GEMINI_MODEL },
-    }
-);
+import { modelGateway } from "../gateway/model_gateway.js";
 
 /**
  * Agent 2: Autonomous LinkedIn MCP Agent (Traced in LangSmith as Agent-2: LinkedIn-MCP-Server)
@@ -131,116 +99,70 @@ EXECUTION RULES:
 2. When searching jobs (search_jobs), pass concise keywords combining the candidate's top role and top 2-3 skills (e.g., "${topRoles[0]} ${topSkills.slice(0, 3).join(" ")}"), then call get_job_details on the best matching job_id and get_company_employees on the top company_slug if relevant.
 3. Ground your final Markdown response 100% in the real outputs returned by the LinkedIn MCP tools (include real Job IDs, company names, locations, matched skills, clickable LinkedIn URLs, and a tailored outreach message).`;
 
-        const contents = [
-            {
-                role: "user",
-                parts: [
-                    {
-                        text: `Agent 1 (cv_analyzer) Extracted CV Profile:
+        const userPromptText = `Agent 1 (cv_analyzer) Extracted CV Profile:
 ${JSON.stringify(
-                            {
-                                full_name: cvProfile.full_name,
-                                seniority_level: cvProfile.seniority_level,
-                                location: cvProfile.location || "Bangladesh",
-                                all_technical_skills: cvProfile.all_technical_skills,
-                                target_roles: cvProfile.target_roles,
-                                linkedin_search_keywords: cvProfile.linkedin_search_keywords,
-                            },
-                            null,
-                            2
-                        )}
+            {
+                full_name: cvProfile.full_name,
+                seniority_level: cvProfile.seniority_level,
+                location: cvProfile.location || "Bangladesh",
+                all_technical_skills: cvProfile.all_technical_skills,
+                target_roles: cvProfile.target_roles,
+                linkedin_search_keywords: cvProfile.linkedin_search_keywords,
+            },
+            null,
+            2
+        )}
 
 User Intention: "${userIntention}"
 
-Execute the appropriate LinkedIn MCP tools now and provide the grounded career report.`,
-                    },
-                ],
-            },
-        ];
-
-        const generateConfig = {
-            systemInstruction,
-            temperature: 0.1,
-            tools: [{ functionDeclarations }],
-        };
+Execute the appropriate LinkedIn MCP tools now and provide the grounded career report.`;
 
         let finalReply = "";
-        let executionMode = "autonomous_gemini_function_calling";
+        let executionMode = "model_gateway_tool_calling";
+        let providerUsed = "fallback";
 
         try {
-            let response = await invokeAgent2LLMTraced({
-                model: GEMINI_MODEL,
-                contents,
-                config: generateConfig,
-            });
-
-            // Multi-Turn Parallel Tool Execution & Self-Correction Loop (up to 3 turns)
-            const MAX_TOOL_TURNS = 3;
-            for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
-                const candidate = response.candidates?.[0];
-                const parts = candidate?.content?.parts || [];
-                const toolCalls = parts.filter((p) => p.functionCall).map((p) => p.functionCall);
-
-                if (toolCalls.length === 0) {
-                    break;
-                }
-
-                contents.push(candidate.content);
-
-                const turnResponses = await Promise.all(
-                    toolCalls.map(async (tc) => {
-                        let toolResult;
-                        try {
-                            toolResult = await callLinkedInTool(tc.name, tc.args || {});
-
-                            if (
-                                tc.name === "search_jobs" &&
-                                Array.isArray(toolResult?.jobs) &&
-                                toolResult.jobs.length === 0
-                            ) {
-                                console.warn(
-                                    `  🔄 [Agent 2 Self-Correction Triggered]: 'search_jobs' returned 0 jobs for args ${JSON.stringify(tc.args)}.`
-                                );
-                                toolResult = {
-                                    ...toolResult,
-                                    self_correction_required: true,
-                                    recovery_hint: `0 jobs matched "${tc.args?.keywords}" in "${tc.args?.location}". Re-reason and call 'search_jobs' again with broader 2-word keywords (e.g. "${topRoles[0]}" or "${topSkills[0]} Developer") and location "Bangladesh" or "Remote".`,
-                                };
-                            }
-                        } catch (toolErr) {
+            const gatewayRes = await modelGateway.generateWithTools({
+                tier: "tool_calling",
+                systemInstruction,
+                prompt: userPromptText,
+                tools: functionDeclarations,
+                maxTurns: 3,
+                temperature: 0.1,
+                onToolCall: async (toolName, toolArgs) => {
+                    try {
+                        let toolResult = await callLinkedInTool(toolName, toolArgs);
+                        if (
+                            toolName === "search_jobs" &&
+                            Array.isArray(toolResult?.jobs) &&
+                            toolResult.jobs.length === 0
+                        ) {
                             console.warn(
-                                `  🔄 [Agent 2 Error Recovery Triggered]: Tool '${tc.name}' failed (${toolErr.message}).`
+                                `  🔄 [Agent 2 Self-Correction Triggered]: 'search_jobs' returned 0 jobs for args ${JSON.stringify(toolArgs)}.`
                             );
                             toolResult = {
-                                error: toolErr.message,
+                                ...toolResult,
                                 self_correction_required: true,
-                                recovery_hint: `Tool '${tc.name}' failed with error: "${toolErr.message}". Inspect your arguments (${JSON.stringify(tc.args)}), fix invalid parameters or pick an alternative LinkedIn MCP tool, and retry in the next turn.`,
+                                recovery_hint: `0 jobs matched "${toolArgs?.keywords}" in "${toolArgs?.location}". Re-reason and call 'search_jobs' again with broader 2-word keywords (e.g. "${topRoles[0]}" or "${topSkills[0]} Developer") and location "Bangladesh" or "Remote".`,
                             };
                         }
+                        return toolResult;
+                    } catch (toolErr) {
+                        console.warn(
+                            `  🔄 [Agent 2 Error Recovery Triggered]: Tool '${toolName}' failed (${toolErr.message}).`
+                        );
                         return {
-                            functionResponse: {
-                                name: tc.name,
-                                response: { result: toolResult },
-                            },
+                            error: toolErr.message,
+                            self_correction_required: true,
+                            recovery_hint: `Tool '${toolName}' failed with error: "${toolErr.message}". Inspect your arguments (${JSON.stringify(toolArgs)}), fix invalid parameters or pick an alternative LinkedIn MCP tool, and retry in the next turn.`,
                         };
-                    })
-                );
-
-                contents.push({
-                    role: "user",
-                    parts: turnResponses,
-                });
-
-                response = await invokeAgent2LLMTraced({
-                    model: GEMINI_MODEL,
-                    contents,
-                    config: generateConfig,
-                });
-            }
-
-            finalReply = response.text || "";
+                    }
+                },
+            });
+            finalReply = gatewayRes.text || "";
+            providerUsed = `${gatewayRes.provider}:${gatewayRes.model}`;
         } catch (err) {
-            console.warn(`⚠️ [Agent 2 Autonomous LLM Fallback Triggered]:`, err.message);
+            console.warn(`⚠️ [Agent 2 ModelGateway Fallback Triggered]:`, err.message);
             executionMode = "fallback_direct_mcp";
         }
 
@@ -269,6 +191,7 @@ Execute the appropriate LinkedIn MCP tools now and provide the grounded career r
             reply: finalReply,
             metadata: {
                 execution_mode: executionMode,
+                provider_used: providerUsed,
                 bound_tools_count: functionDeclarations.length,
                 search_keywords_used: searchKeywords,
                 total_mcp_tools_called: executedTools.length,

@@ -15,7 +15,6 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,11 +22,7 @@ dotenv.config({ path: path.join(__dirname, "..", "..", ".env") });
 dotenv.config({ path: path.join(__dirname, "..", "..", "..", ".env") });
 
 import { withLangSmithTrace } from "../config/langsmith_config.js";
-
-function getGeminiClient() {
-    return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-}
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+import { modelGateway } from "../gateway/model_gateway.js";
 
 const DEEP_QUERY_REGEX =
     /\b(compare|comparison|versus|vs\.?|why\s+|how\s+does|deep\s+dive|trade[\s-]?offs?|pros\s+and\s+cons|interview\s+process|culture|architecture|detailed|explain\s+in\s+detail)\b/i;
@@ -101,24 +96,16 @@ export async function optimizeSearchQuery(rawQuery = "") {
     const { isoDate, year } = getTodayInfo();
     const isTimeSensitive = TIME_SENSITIVE_REGEX.test(clean);
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (!modelGateway.hasAnyProviderConfigured()) {
         return isTimeSensitive && !clean.includes(String(year)) ? `${clean} ${year}` : clean;
     }
 
     try {
-        const response = await getGeminiClient().models.generateContent({
-            model: GEMINI_MODEL,
-            contents: [
-                {
-                    role: "user",
-                    parts: [
-                        {
-                            text: `Today is ${isoDate} (Year ${year}). Rewrite this user question into a single concise, high-precision web search query (max 12 words). If the query asks about current/latest/live facts or trends, include the year ${year} to avoid outdated archive results. Output ONLY the query string, no quotes.\n\nUser Question: ${clean}`,
-                        },
-                    ],
-                },
-            ],
-            config: { temperature: 0.1 },
+        const response = await modelGateway.generateText({
+            tier: "fast",
+            prompt: `Today is ${isoDate} (Year ${year}). Rewrite this user question into a single concise, high-precision web search query (max 12 words). If the query asks about current/latest/live facts or trends, include the year ${year} to avoid outdated archive results. Output ONLY the query string, no quotes.\n\nUser Question: ${clean}`,
+            temperature: 0.1,
+            cacheable: true,
         });
         const optimized = (response.text || "").replace(/^["']|["']$/g, "").trim();
         return optimized || clean;
@@ -238,7 +225,7 @@ async function synthesizeGroundedAnswer({
 }) {
     const { isoDate, year } = getTodayInfo();
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (!modelGateway.hasAnyProviderConfigured()) {
         if (tavilyAnswer) return stripInlineReferences(tavilyAnswer);
         if (evidence.length > 0) {
             return evidence.map((e, i) => `${i + 1}. **${e.title}** — ${e.snippet}`).join("\n");
@@ -268,10 +255,11 @@ CRITICAL GUARDRAILS:
     );
 
     try {
-        const response = await getGeminiClient().models.generateContent({
-            model: GEMINI_MODEL,
-            contents: [{ role: "user", parts: [{ text: promptPayload }] }],
-            config: { systemInstruction, temperature: 0.15 },
+        const response = await modelGateway.generateText({
+            tier: "synthesis",
+            systemInstruction,
+            prompt: promptPayload,
+            temperature: 0.15,
         });
         const cleaned = stripInlineReferences(response.text || "");
         return cleaned || stripInlineReferences(tavilyAnswer || "") || "Could not synthesize answer from search results.";

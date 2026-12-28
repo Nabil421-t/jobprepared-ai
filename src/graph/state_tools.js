@@ -13,7 +13,6 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,17 +24,13 @@ import { runLinkedInMCPAgent } from "../agents/cv_linkedin_pipeline.js";
 import { getLinkedInMCPClient } from "../mcp/mcp_client.js";
 import { getLongTermProfile } from "../memory/memory_layer.js";
 import { runDualModeWebSearchAgent } from "../agents/web_search_agent.js";
+import { modelGateway } from "../gateway/model_gateway.js";
 import {
     runCVSubAgent,
     runLinkedInProfileSubAgent,
     runProfileMerger,
     runProfileAnalyzerAgent,
 } from "../agents/profile_analyzer_agent.js";
-
-function getGeminiClient() {
-    return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-}
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 // ============================================================================
 // 1. PROFILE ANALYZER TOOLS (Re-exported from profile_analyzer_agent.js)
@@ -280,7 +275,7 @@ export async function jdAnalyzerTool(state) {
 
     let parsedJd = null;
 
-    if (process.env.GEMINI_API_KEY) {
+    if (modelGateway.hasAnyProviderConfigured()) {
         const systemInstruction = `You are jd_analyzer_agent. Extract structured job requirements from the provided Job Description.
 Return STRICTLY valid JSON (no markdown fences) matching this schema:
 {
@@ -293,56 +288,37 @@ Return STRICTLY valid JSON (no markdown fences) matching this schema:
   "summary": "1-2 sentence summary of the role"
 }`;
 
-        for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-                const response = await getGeminiClient().models.generateContent({
-                    model: GEMINI_MODEL,
-                    contents: [{ role: "user", parts: [{ text: jdText.slice(0, 12000) }] }],
-                    config: {
-                        systemInstruction,
-                        temperature: 0.1,
-                        responseMimeType: "application/json",
-                    },
-                });
-                const cleaned = (response.text || "")
-                    .replace(/^```json\s*/i, "")
-                    .replace(/```\s*$/i, "")
-                    .trim();
-                const parsed = JSON.parse(cleaned);
-                if (parsed && Array.isArray(parsed.required_skills)) {
-                    const combinedSkills = Array.from(
-                        new Set([...(parsed.required_skills || []), ...(liveLinkedInJob?.required_skills || [])])
-                    );
-                    parsedJd = {
-                        job_id: "pasted_jd",
-                        linkedin_job_id: liveLinkedInJob?.job_id || linkedInJobId || null,
-                        url: liveLinkedInJob?.url || null,
-                        title: liveLinkedInJob?.title || parsed.title || "Target Role (Pasted JD)",
-                        company: liveLinkedInJob?.company || parsed.company || "Target Company",
-                        company_slug: liveLinkedInJob?.company_slug || null,
-                        location: liveLinkedInJob?.location || parsed.location || "Not specified",
-                        seniority_level: parsed.seniority_level || liveLinkedInJob?.experience_level || "unknown",
-                        required_skills: combinedSkills,
-                        nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills)
-                            ? parsed.nice_to_have_skills
-                            : [],
-                        summary: parsed.summary || "",
-                        source: liveLinkedInJob ? "linkedin_live_job_url" : "pasted_job_description",
-                    };
-                    break;
-                }
-            } catch (err) {
-                const isRetryable =
-                    err.message?.includes("429") ||
-                    err.message?.includes("RESOURCE_EXHAUSTED") ||
-                    err.message?.includes("503");
-                if (isRetryable && attempt < 2) {
-                    await new Promise((r) => setTimeout(r, 2000));
-                    continue;
-                }
-                console.warn(`⚠️ [jd_analyzer_agent LLM fallback]:`, err.message);
-                break;
-            }
+        try {
+            const gatewayRes = await modelGateway.generateJSON({
+                tier: "structured",
+                systemInstruction,
+                prompt: jdText.slice(0, 12000),
+                temperature: 0.1,
+                cacheable: true,
+                validate: (d) => d && Array.isArray(d.required_skills),
+            });
+            const parsed = gatewayRes.data;
+            const combinedSkills = Array.from(
+                new Set([...(parsed.required_skills || []), ...(liveLinkedInJob?.required_skills || [])])
+            );
+            parsedJd = {
+                job_id: "pasted_jd",
+                linkedin_job_id: liveLinkedInJob?.job_id || linkedInJobId || null,
+                url: liveLinkedInJob?.url || null,
+                title: liveLinkedInJob?.title || parsed.title || "Target Role (Pasted JD)",
+                company: liveLinkedInJob?.company || parsed.company || "Target Company",
+                company_slug: liveLinkedInJob?.company_slug || null,
+                location: liveLinkedInJob?.location || parsed.location || "Not specified",
+                seniority_level: parsed.seniority_level || liveLinkedInJob?.experience_level || "unknown",
+                required_skills: combinedSkills,
+                nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills)
+                    ? parsed.nice_to_have_skills
+                    : [],
+                summary: parsed.summary || "",
+                source: liveLinkedInJob ? "linkedin_live_job_url" : "pasted_job_description",
+            };
+        } catch (err) {
+            console.warn(`⚠️ [jd_analyzer_agent ModelGateway fallback]:`, err.message);
         }
     }
 
@@ -443,8 +419,8 @@ export async function improvementPlanTool(state) {
     const missingList = (gaps.top_missing_skills || []).slice(0, 6);
     const targetRole = profile.target_roles?.[0] || "Software Engineer";
 
-    // Try Gemini LLM for a truly personalized roadmap calibrated to the candidate's gap level
-    if (process.env.GEMINI_API_KEY) {
+    // Use ModelGateway for a personalized roadmap calibrated to the candidate's gap level
+    if (modelGateway.hasAnyProviderConfigured()) {
         const systemInstruction = `You are a Senior Engineering Career Coach (improvement_agent).
 Generate a personalized, practical upskilling roadmap calibrated to the candidate's exact gap level:
 - "low" gap (>=75% coverage): 1-2 weeks — quick skill polish, portfolio framing, and interview prep.
@@ -489,43 +465,24 @@ Return STRICTLY valid JSON (no markdown fences) matching this schema:
             2
         );
 
-        for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-                const response = await getGeminiClient().models.generateContent({
-                    model: GEMINI_MODEL,
-                    contents: [{ role: "user", parts: [{ text: promptPayload }] }],
-                    config: {
-                        systemInstruction,
-                        temperature: 0.25,
-                        responseMimeType: "application/json",
-                    },
-                });
-                const cleaned = (response.text || "")
-                    .replace(/^```json\s*/i, "")
-                    .replace(/```\s*$/i, "")
-                    .trim();
-                const parsed = JSON.parse(cleaned);
-                if (parsed && Array.isArray(parsed.weekly_roadmap)) {
-                    const improvement_plan = {
-                        ...parsed,
-                        gap_level: parsed.gap_level || gapLevel,
-                        current_coverage_pct: coveragePct,
-                        generated_by: `llm:${GEMINI_MODEL}`,
-                    };
-                    return updateGraphState(state, { improvement_plan }, "improvement_agent");
-                }
-            } catch (err) {
-                const isRetryable =
-                    err.message?.includes("429") ||
-                    err.message?.includes("RESOURCE_EXHAUSTED") ||
-                    err.message?.includes("503");
-                if (isRetryable && attempt < 2) {
-                    await new Promise((r) => setTimeout(r, 2000));
-                    continue;
-                }
-                console.warn(`⚠️ [improvement_agent LLM fallback]:`, err.message);
-                break;
-            }
+        try {
+            const gatewayRes = await modelGateway.generateJSON({
+                tier: "structured",
+                systemInstruction,
+                prompt: promptPayload,
+                temperature: 0.25,
+                validate: (d) => d && Array.isArray(d.weekly_roadmap),
+            });
+            const parsed = gatewayRes.data;
+            const improvement_plan = {
+                ...parsed,
+                gap_level: parsed.gap_level || gapLevel,
+                current_coverage_pct: coveragePct,
+                generated_by: `gateway:${gatewayRes.provider}:${gatewayRes.model}`,
+            };
+            return updateGraphState(state, { improvement_plan }, "improvement_agent");
+        } catch (err) {
+            console.warn(`⚠️ [improvement_agent ModelGateway fallback]:`, err.message);
         }
     }
 
@@ -863,7 +820,7 @@ export async function synthesizeResponseTool(state) {
         return updateGraphState(state, { final_response }, "response_agent");
     }
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (!modelGateway.hasAnyProviderConfigured()) {
         return responseTool(state);
     }
 
@@ -941,13 +898,11 @@ STRICT RULES:
 5. Never invent jobs, companies, skills, or recruiter names not in the JSON.`;
 
     try {
-        const response = await getGeminiClient().models.generateContent({
-            model: GEMINI_MODEL,
-            contents: [{ role: "user", parts: [{ text: JSON.stringify(contextPayload) }] }],
-            config: {
-                systemInstruction,
-                temperature: 0.25,
-            },
+        const response = await modelGateway.generateText({
+            tier: "synthesis",
+            systemInstruction,
+            prompt: JSON.stringify(contextPayload),
+            temperature: 0.25,
         });
         const text = (response.text || "").trim();
         if (text.length > 15) {

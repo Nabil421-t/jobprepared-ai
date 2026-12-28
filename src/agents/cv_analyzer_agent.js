@@ -13,7 +13,6 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import zlib from "zlib";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,9 +20,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, "..", "..", ".env") });
 
 import { withLangSmithTrace } from "../config/langsmith_config.js";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+import { modelGateway } from "../gateway/model_gateway.js";
 
 export const CV_EXTRACTION_SYSTEM_PROMPT = `You are Agent 1: CV Analyzer Agent in a multi-agent LinkedIn career assistant pipeline.
 Your ONLY job is to analyze the candidate's CV/Resume and return a single valid JSON object matching the exact schema below. Do NOT include markdown fences, commentary, or extra keys.
@@ -211,12 +208,12 @@ export const runCVAnalyzerAgent = withLangSmithTrace(
             };
         }
 
-        if (!process.env.GEMINI_API_KEY) {
+        if (!modelGateway.hasAnyProviderConfigured()) {
             return {
                 agent_name: "cv_analyzer",
                 status: "error",
-                summary: "GEMINI_API_KEY is not configured. Online CV analysis requires a valid Gemini API key.",
-                errors: ["Missing GEMINI_API_KEY."],
+                summary: "No LLM provider is configured in ModelGateway. Set GEMINI_API_KEY (or a fallback provider key).",
+                errors: ["Missing LLM provider configuration."],
             };
         }
 
@@ -224,65 +221,57 @@ export const runCVAnalyzerAgent = withLangSmithTrace(
             mimeType === "application/pdf" ||
             String(filename || "").toLowerCase().endsWith(".pdf");
 
-        const userParts = [];
-        if (isPdf && pdfBuffer) {
-            userParts.push({
-                inlineData: {
-                    mimeType: "application/pdf",
-                    data: pdfBuffer.toString("base64"),
-                },
-            });
-            userParts.push({
-                text: `Task focus: ${taskInstruction}\n\nAnalyze the attached PDF CV/Resume document thoroughly and extract the complete JSON profile.${
-                    rawText.length > 30 ? `\n\nExtracted text preview:\n${rawText.slice(0, 8000)}` : ""
-                }`,
-            });
-        } else {
-            userParts.push({
-                text: `Task focus: ${taskInstruction}\n\n--- BEGIN CV TEXT ---\n${rawText.slice(0, 20000)}\n--- END CV TEXT ---`,
-            });
-        }
+        const mediaParts =
+            isPdf && pdfBuffer
+                ? [
+                      {
+                          inlineData: {
+                              mimeType: "application/pdf",
+                              data: pdfBuffer.toString("base64"),
+                          },
+                      },
+                  ]
+                : [];
+
+        const primaryPrompt =
+            isPdf && pdfBuffer
+                ? `Task focus: ${taskInstruction}\n\nAnalyze the attached PDF CV/Resume document thoroughly and extract the complete JSON profile.${
+                      rawText.length > 30 ? `\n\nExtracted text preview:\n${rawText.slice(0, 8000)}` : ""
+                  }`
+                : `Task focus: ${taskInstruction}\n\n--- BEGIN CV TEXT ---\n${rawText.slice(0, 20000)}\n--- END CV TEXT ---`;
+
+        const textFallbackPrompt = `Task focus: ${taskInstruction}\n\n--- BEGIN CV TEXT ---\n${rawText.slice(0, 20000)}\n--- END CV TEXT ---`;
 
         let parsed = null;
+        let gatewayMeta = { provider: "unknown", model: "unknown", failover_from: null };
         let lastErr = null;
-        for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-                const response = await ai.models.generateContent({
-                    model: GEMINI_MODEL,
-                    contents: [{ role: "user", parts: userParts }],
-                    config: {
-                        systemInstruction: CV_EXTRACTION_SYSTEM_PROMPT,
-                        temperature: 0.1,
-                        responseMimeType: "application/json",
-                    },
-                });
-                const cleaned = (response.text || "")
-                    .replace(/^```json\s*/i, "")
-                    .replace(/```\s*$/i, "")
-                    .trim();
-                parsed = JSON.parse(cleaned);
-                break;
-            } catch (err) {
-                lastErr = err;
-                const isRetryable =
-                    err.message?.includes("429") ||
-                    err.message?.includes("RESOURCE_EXHAUSTED") ||
-                    err.message?.includes("503");
-                if (isRetryable && attempt < 2) {
-                    console.warn(`⚠️ [Agent 1: CV Analyzer] Gemini rate-limited. Retrying in 2s...`);
-                    await new Promise((r) => setTimeout(r, 2000));
-                    continue;
-                }
-                break;
-            }
+
+        try {
+            const gatewayRes = await modelGateway.generateJSON({
+                tier: isPdf && pdfBuffer ? "multimodal" : "structured",
+                systemInstruction: CV_EXTRACTION_SYSTEM_PROMPT,
+                prompt: primaryPrompt,
+                mediaParts,
+                fallbackTextPrompt: textFallbackPrompt,
+                temperature: 0.1,
+                validate: (d) => d && typeof d === "object",
+            });
+            parsed = gatewayRes.data;
+            gatewayMeta = {
+                provider: gatewayRes.provider,
+                model: gatewayRes.model,
+                failover_from: gatewayRes.failover_from || null,
+            };
+        } catch (err) {
+            lastErr = err;
         }
 
         if (!parsed) {
             return {
                 agent_name: "cv_analyzer",
                 status: "error",
-                summary: `Gemini CV extraction failed: ${lastErr?.message || "Invalid JSON response"}`,
-                errors: [lastErr?.message || "Gemini CV extraction failed"],
+                summary: `ModelGateway CV extraction failed: ${lastErr?.message || "Invalid JSON response"}`,
+                errors: [lastErr?.message || "ModelGateway CV extraction failed"],
             };
         }
 
@@ -336,7 +325,8 @@ export const runCVAnalyzerAgent = withLangSmithTrace(
             },
             summary,
             metadata: {
-                mode: `llm:${GEMINI_MODEL}`,
+                mode: `gateway:${gatewayMeta.provider}:${gatewayMeta.model}`,
+                failover_from: gatewayMeta.failover_from,
                 raw_text_chars: rawText.length,
                 duration_ms: Date.now() - startTime,
             },

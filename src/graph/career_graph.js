@@ -17,7 +17,6 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -77,10 +76,16 @@ import {
     markSendComplete,
     markSendFailed,
 } from "../memory/send_log.js";
+import { modelGateway } from "../gateway/model_gateway.js";
+import {
+    extractGoalSpec,
+    generatePlan,
+    validatePlan,
+    evaluateStepOutcome,
+    MAX_PLAN_RETRIES,
+} from "./planner.js";
 
 const router = express.Router();
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 const DEFAULT_INTENTION =
     "Find matching LinkedIn jobs, target companies, and HR recruiters for my CV skills.";
@@ -238,7 +243,7 @@ export const detectIntent = withLangSmithTrace(
         const trimmedIntent = String(userIntention || "").trim();
         const hasLongTerm = Boolean(longTermProfile && (longTermProfile.skills?.length || longTermProfile.target_roles?.length));
 
-        if (!useLLM || !process.env.GEMINI_API_KEY) {
+        if (!useLLM || !modelGateway.hasAnyProviderConfigured()) {
             return {
                 agent_name: "orchestrator",
                 status: "success",
@@ -304,31 +309,20 @@ RULES:
         );
 
         let parsed = null;
-        for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-                const response = await ai.models.generateContent({
-                    model: GEMINI_MODEL,
-                    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-                    config: {
-                        systemInstruction,
-                        temperature: 0.1,
-                        responseMimeType: "application/json",
-                    },
-                });
-                parsed = safeJsonParse(response.text);
-                if (parsed && parsed.intent) break;
-            } catch (err) {
-                const isRetryable =
-                    err.message?.includes("429") ||
-                    err.message?.includes("RESOURCE_EXHAUSTED") ||
-                    err.message?.includes("503");
-                if (isRetryable && attempt < 2) {
-                    await new Promise((r) => setTimeout(r, 2000));
-                    continue;
-                }
-                console.warn(`⚠️ [Orchestrator Intent LLM Fallback]:`, err.message);
-                break;
-            }
+        let gatewayMode = "heuristic_fallback";
+        try {
+            const gatewayRes = await modelGateway.generateJSON({
+                tier: "fast",
+                systemInstruction,
+                prompt: userPrompt,
+                temperature: 0.1,
+                cacheable: true,
+                validate: (d) => Boolean(d?.intent),
+            });
+            parsed = gatewayRes.data;
+            gatewayMode = `gateway:${gatewayRes.provider}:${gatewayRes.model}`;
+        } catch (err) {
+            console.warn(`⚠️ [Orchestrator Intent ModelGateway Fallback]:`, err.message);
         }
 
         if (!parsed || !parsed.intent) {
@@ -376,7 +370,7 @@ RULES:
                 direct_answer: intent === "direct" ? parsed.direct_answer || "" : null,
                 confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.9,
             },
-            metadata: { mode: "llm", model: GEMINI_MODEL, duration_ms: Date.now() - startTime },
+            metadata: { mode: gatewayMode, duration_ms: Date.now() - startTime },
         };
     },
     { name: "Orchestrator-Intent-Router", run_type: "chain" }
@@ -401,6 +395,20 @@ export const CareerGraphState = Annotation.Root({
     cv_input: Annotation({ reducer: replace, default: () => ({}) }),
     linkedin_username: Annotation({ reducer: replace, default: () => "" }),
     interests: Annotation({ reducer: replace, default: () => [] }),
+
+    // Planner / Validator / Goal Evaluation State (Goal -> Plan -> Validate -> Execute -> Evaluate -> Replan)
+    goal_spec: Annotation({ reducer: replace, default: () => null }),
+    goal_missing_criteria: Annotation({ reducer: replace, default: () => [] }),
+    plan_goal: Annotation({ reducer: replace, default: () => "" }),
+    plan: Annotation({ reducer: replace, default: () => [] }),
+    current_step_index: Annotation({ reducer: replace, default: () => 0 }),
+    completed_steps: Annotation({ reducer: appendArray, default: () => [] }),
+    plan_valid: Annotation({ reducer: replace, default: () => false }),
+    plan_validation_errors: Annotation({ reducer: replace, default: () => [] }),
+    plan_retries: Annotation({ reducer: replace, default: () => 0 }),
+    replan_count: Annotation({ reducer: replace, default: () => 0 }),
+    replan_reason: Annotation({ reducer: replace, default: () => "" }),
+    goal_achieved: Annotation({ reducer: replace, default: () => false }),
 
     // Loop & Safety Control (Step budget <= 8, Retry cap <= 2)
     step_count: Annotation({ reducer: replace, default: () => 0 }),
@@ -438,8 +446,68 @@ export const CareerGraphState = Annotation.Root({
 });
 
 // ============================================================================
-// 3. LOOP-BASED LANGGRAPH NODES (router -> 4 workers -> check -> ask/approve/error/respond)
+// 3. PLAN-VALIDATE-EXECUTE-REPLAN LANGGRAPH NODES
+//    START -> planner -> plan_validator -> router -> 4 workers -> check (evaluator)
+//             ^_____________| (invalid)                                |
+//             ^________________________________________________________| (backtrack/replan)
 // ============================================================================
+
+async function plannerNode(state) {
+    // 1. Identify structured user goal first (preserve locked goal_spec during a backtrack/replan!)
+    const goalSpec =
+        state.goal_spec && state.replan_reason
+            ? state.goal_spec
+            : await extractGoalSpec(state);
+
+    // 2. Generate (or revise) multi-step plan targeting that goal_spec
+    const generated = await generatePlan({ ...state, goal_spec: goalSpec });
+    return {
+        goal_spec: goalSpec,
+        plan_goal: goalSpec.objective || generated.goal || state.user_query || "",
+        plan: generated.steps || [],
+        current_step_index: 0,
+        plan_valid: false,
+        plan_validation_errors: [],
+        replan_reason: "",
+        last_status: "success",
+        trace: [
+            {
+                node: "planner",
+                goal_source: goalSpec.source,
+                goal_objective: goalSpec.objective,
+                constraints: goalSpec.constraints,
+                mode: generated.planner_mode || "deterministic",
+                steps: (generated.steps || []).map((s) => `${s.worker}/${s.sub_task}`),
+                replan_count: state.replan_count || 0,
+            },
+        ],
+    };
+}
+
+function planValidatorNode(state) {
+    const check = validatePlan(
+        { goal: state.plan_goal, steps: state.plan },
+        state
+    );
+    if (check.valid) {
+        return {
+            plan_valid: true,
+            plan_validation_errors: [],
+            plan_retries: 0,
+            trace: [{ node: "plan_validator", valid: true, steps_count: (state.plan || []).length }],
+        };
+    }
+
+    const nextRetries = (state.plan_retries || 0) + 1;
+    const errSummary = `Plan validation failed (${nextRetries}/${MAX_PLAN_RETRIES}): ${check.errors.join("; ")}`;
+    return {
+        plan_valid: false,
+        plan_validation_errors: check.errors,
+        plan_retries: nextRetries,
+        last_error: errSummary,
+        trace: [{ node: "plan_validator", valid: false, retries: nextRetries, errors: check.errors }],
+    };
+}
 
 async function routerNode(state) {
     const nextStep = (state.step_count || 0) + 1;
@@ -458,14 +526,60 @@ async function routerNode(state) {
     const query = String(state.user_query || "").trim();
     const hasNewCV = Boolean(state.cv_input?.cvText || state.cv_input?.filePath || state.cv_input?.fileBase64);
     const hasNewLinkedIn = Boolean(state.linkedin_username);
-    const hasPastedJD = Boolean(String(state.job_description || "").trim());
-    const linkedInJobId = extractLinkedInJobId(`${state.job_description || ""} ${query}`);
-    const hasTargetJD = hasPastedJD || Boolean(linkedInJobId);
     const savedLongTerm = getLongTermProfile(state.user_id);
 
     const hydratedProfile =
         state.merged_profile ||
         (!hasNewCV && !hasNewLinkedIn && savedLongTerm ? buildCVProfileFromLongTermMemory(savedLongTerm) : null);
+
+    // Execute the active validated step from `state.plan[current_step_index]`
+    const planSteps = Array.isArray(state.plan) ? state.plan : [];
+    const stepIdx = state.current_step_index || 0;
+    const plannedStep = planSteps[stepIdx];
+
+    if (plannedStep && plannedStep.worker) {
+        const intentMap = {
+            jd_gap: "jd_gap",
+            web_search: "research",
+            direct_qa: "direct",
+        };
+        const resolvedIntent = intentMap[plannedStep.sub_task] || "career";
+
+        let directAnswerPatch = {};
+        if (plannedStep.worker === "research" && plannedStep.sub_task === "direct_qa" && !state.final_response) {
+            const intentRes = await detectIntent({
+                userIntention: query,
+                hasCVInput: hasNewCV,
+                shortTermMemory: getShortTermMemory(state.session_id),
+                longTermProfile: savedLongTerm,
+            });
+            if (intentRes.intent_analysis?.direct_answer) {
+                directAnswerPatch = { final_response: intentRes.intent_analysis.direct_answer };
+            }
+        }
+
+        return {
+            step_count: nextStep,
+            active_worker: plannedStep.worker,
+            sub_task: plannedStep.sub_task,
+            intent: resolvedIntent,
+            ...(hydratedProfile ? { merged_profile: hydratedProfile } : {}),
+            ...directAnswerPatch,
+            trace: [
+                {
+                    node: "router",
+                    step: nextStep,
+                    plan_step: `${stepIdx + 1}/${planSteps.length}`,
+                    worker: plannedStep.worker,
+                    sub_task: plannedStep.sub_task,
+                },
+            ],
+        };
+    }
+
+    const hasPastedJD = Boolean(String(state.job_description || "").trim());
+    const linkedInJobId = extractLinkedInJobId(`${state.job_description || ""} ${query}`);
+    const hasTargetJD = hasPastedJD || Boolean(linkedInJobId);
 
     // Explicit re-routing commands from mid-conversation loops
     if (/\b(message\s+hr|hr\s+outreach|draft\s+hr|contact\s+recruiter|email\s+hr)\b/i.test(query)) {
@@ -949,70 +1063,71 @@ async function outreachWorkerNode(state) {
 }
 
 /**
- * CENTRAL CHECK NODE (`check`):
- * Decides whether to continue (router), retry (router up to 2x), fail (error_reply),
- * pause for user input (ask_user), pause for HR approval (human_approval), or finish (respond).
+ * CENTRAL CHECK / GOAL EVALUATOR NODE (`check`):
+ * Evaluates whether the step achieved the goal, advances to the next planned step (`router`),
+ * backtracks to create a revised plan (`planner`), pauses for user/HITL (`ask_user` / `human_approval`),
+ * or finishes (`respond` / `error_reply`).
  */
 function checkNode(state) {
-    // 1. Error path: retry up to MAX_NODE_RETRIES (2), then error_reply
-    if (state.last_status === "error") {
-        if ((state.retry_count || 0) <= MAX_NODE_RETRIES && (state.step_count || 0) < MAX_GRAPH_STEPS) {
-            return {
-                check_decision: "router",
-                trace: [{ node: "check", decision: "retry_via_router", retry_count: state.retry_count }],
-            };
-        }
+    const evaluation = evaluateStepOutcome(state, { maxGraphSteps: MAX_GRAPH_STEPS });
+
+    if (evaluation.decision === "replan") {
+        const nextReplanCount = (state.replan_count || 0) + 1;
         return {
-            check_decision: "error_reply",
-            trace: [{ node: "check", decision: "error_reply", reason: state.last_error }],
+            check_decision: "planner",
+            replan_count: nextReplanCount,
+            replan_reason: evaluation.replan_reason,
+            goal_achieved: false,
+            goal_missing_criteria: evaluation.missing_criteria || [],
+            completed_steps: [evaluation.step_record],
+            trace: [
+                {
+                    node: "check",
+                    decision: "backtrack_replan",
+                    replan_count: nextReplanCount,
+                    missing_criteria: evaluation.missing_criteria || [],
+                    reason: evaluation.replan_reason,
+                },
+            ],
         };
     }
 
-    // 2. Step budget check. // handle infinite loop
-    if ((state.step_count || 0) >= MAX_GRAPH_STEPS) {
+    if (evaluation.decision === "next_step") {
         return {
-            check_decision: "respond",
-            trace: [{ node: "check", decision: "respond", reason: "step_budget_reached" }],
+            check_decision: "router",
+            current_step_index: evaluation.next_step_index,
+            goal_achieved: false,
+            goal_missing_criteria: evaluation.missing_criteria || [],
+            completed_steps: [evaluation.step_record],
+            trace: [
+                {
+                    node: "check",
+                    decision: "advance_next_step",
+                    next_step_index: evaluation.next_step_index,
+                    met_criteria: evaluation.met_criteria || [],
+                    missing_criteria: evaluation.missing_criteria || [],
+                },
+            ],
         };
     }
 
-    // 3. Outreach ALWAYS goes to human_approval gate (untrusted text can never bypass this!)
-    if (state.active_worker === "outreach" && state.hr_message_draft && !state.hr_message_sent) {
-        return {
-            check_decision: "human_approval",
-            trace: [{ node: "check", decision: "human_approval" }],
-        };
-    }
-
-    // 4. Empty result -> ask_user to clarify / supply CV / broaden query
-    if (state.last_status === "empty") {
-        return {
-            check_decision: "ask_user",
-            trace: [{ node: "check", decision: "ask_user", reason: "empty_result" }],
-        };
-    }
-
-    // 5. After profile worker:
-    if (state.active_worker === "profile") {
-        if (state.sub_task === "cv_only") {
-            return { check_decision: "respond", trace: [{ node: "check", decision: "respond", reason: "cv_only_done" }] };
-        }
-        // Automatically continue to router -> jobs (job_search or jd_gap)
-        return { check_decision: "router", trace: [{ node: "check", decision: "continue_to_router" }] };
-    }
-
-    // 6. After jobs worker: if there's a follow-up question (next step or study plan?), ask_user
-    if (state.active_worker === "jobs" && state.pending_question) {
-        return {
-            check_decision: "ask_user",
-            trace: [{ node: "check", decision: "ask_user", question_type: state.pending_question.type }],
-        };
-    }
-
-    // 7. Default: finish cleanly via respond
     return {
-        check_decision: "respond",
-        trace: [{ node: "check", decision: "respond" }],
+        check_decision: evaluation.decision,
+        ...(typeof evaluation.next_step_index === "number"
+            ? { current_step_index: evaluation.next_step_index }
+            : {}),
+        goal_achieved: Boolean(evaluation.goal_achieved),
+        goal_missing_criteria: evaluation.missing_criteria || [],
+        completed_steps: [evaluation.step_record],
+        trace: [
+            {
+                node: "check",
+                decision: evaluation.decision,
+                goal_achieved: Boolean(evaluation.goal_achieved),
+                met_criteria: evaluation.met_criteria || [],
+                missing_criteria: evaluation.missing_criteria || [],
+            },
+        ],
     };
 }
 
@@ -1201,8 +1316,14 @@ async function respondNode(state) {
 }
 
 // ============================================================================
-// 4. CONDITIONAL EDGE ROUTERS & COMPILED LOOP-BASED STATEGRAPH
+// 4. CONDITIONAL EDGE ROUTERS & COMPILED PLAN-VALIDATE-EXECUTE-REPLAN STATEGRAPH
 // ============================================================================
+
+function routeFromPlanValidator(state) {
+    if (state.plan_valid) return "router";
+    if ((state.plan_retries || 0) <= MAX_PLAN_RETRIES) return "planner";
+    return "error_reply";
+}
 
 function routeFromRouter(state) {
     if (state.active_worker === "profile") return "profile";
@@ -1213,6 +1334,7 @@ function routeFromRouter(state) {
 }
 
 function routeFromCheck(state) {
+    if (state.check_decision === "planner") return "planner";
     if (state.check_decision === "router") return "router";
     if (state.check_decision === "ask_user") return "ask_user";
     if (state.check_decision === "human_approval") return "human_approval";
@@ -1221,7 +1343,7 @@ function routeFromCheck(state) {
 }
 
 function routeFromAskUser(state) {
-    return state.active_worker === "respond" ? "respond" : "router";
+    return state.active_worker === "respond" ? "respond" : "planner";
 }
 
 function routeFromHumanApproval(state) {
@@ -1229,12 +1351,14 @@ function routeFromHumanApproval(state) {
         return "send_message";
     }
     if (state.hr_approval_decision === "edit") {
-        return "router";
+        return "planner";
     }
     return "respond";
 }
 
 const workflow = new StateGraph(CareerGraphState)
+    .addNode("planner", plannerNode)
+    .addNode("plan_validator", planValidatorNode)
     .addNode("router", routerNode)
     .addNode("profile", profileWorkerNode)
     .addNode("jobs", jobsWorkerNode)
@@ -1247,10 +1371,18 @@ const workflow = new StateGraph(CareerGraphState)
     .addNode("human_approval", humanApprovalNode)
     .addNode("send_message", sendMessageNode)
 
-    // Entry
-    .addEdge(START, "router")
+    // Entry -> Planner -> Plan Validator
+    .addEdge(START, "planner")
+    .addEdge("planner", "plan_validator")
 
-    // Router -> 4 domain workers (or respond on step budget)
+    // Plan Validator -> router (valid), planner (regenerate invalid plan), or error_reply (retries exhausted)
+    .addConditionalEdges("plan_validator", routeFromPlanValidator, {
+        router: "router",
+        planner: "planner",
+        error_reply: "error_reply",
+    })
+
+    // Router -> 4 domain workers (or respond)
     .addConditionalEdges("router", routeFromRouter, {
         profile: "profile",
         jobs: "jobs",
@@ -1259,14 +1391,15 @@ const workflow = new StateGraph(CareerGraphState)
         respond: "respond",
     })
 
-    // All 4 workers funnel into central `check` node
+    // All 4 workers funnel into central `check` (Goal Evaluator) node
     .addEdge("profile", "check")
     .addEdge("jobs", "check")
     .addEdge("research", "check")
     .addEdge("outreach", "check")
 
-    // Central `check` node -> loop back to router, ask_user, human_approval, error_reply, or respond
+    // Central `check` node -> next step (router), backtrack/replan (planner), ask_user, human_approval, error_reply, or respond
     .addConditionalEdges("check", routeFromCheck, {
+        planner: "planner",
         router: "router",
         ask_user: "ask_user",
         human_approval: "human_approval",
@@ -1274,16 +1407,16 @@ const workflow = new StateGraph(CareerGraphState)
         respond: "respond",
     })
 
-    // `ask_user` loops back to `router` (or exits cleanly to `respond` on "no"/"done")
+    // `ask_user` loops back to `planner` for a new validated plan (or exits cleanly to `respond` on "no"/"done")
     .addConditionalEdges("ask_user", routeFromAskUser, {
-        router: "router",
+        planner: "planner",
         respond: "respond",
     })
 
-    // `human_approval` -> approve goes to `send_message`, edit loops to `router`, reject goes to `respond`
+    // `human_approval` -> approve goes to `send_message`, edit replans via `planner`, reject goes to `respond`
     .addConditionalEdges("human_approval", routeFromHumanApproval, {
         send_message: "send_message",
-        router: "router",
+        planner: "planner",
         respond: "respond",
     })
 
@@ -1500,6 +1633,13 @@ router.get("/routes", async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
+});
+
+router.get("/gateway/status", (_req, res) => {
+    res.json({
+        success: true,
+        ...modelGateway.getStatus(),
+    });
 });
 
 router.get("/memory", (req, res) => {

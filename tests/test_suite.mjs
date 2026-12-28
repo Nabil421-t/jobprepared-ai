@@ -38,9 +38,15 @@ const LIVE_API_URL = process.env.LIVE_API_URL || "";
 // Lazy-load modules that depend on npm packages (so pure-Node tests still run if node_modules isn't installed)
 let stateTools = null;
 let orchestrator = null;
+let gatewayMod = null;
+let openAiCompatMod = null;
+let plannerMod = null;
 try {
     stateTools = await import("../src/graph/state_tools.js");
     orchestrator = await import("../src/graph/career_graph.js");
+    gatewayMod = await import("../src/gateway/model_gateway.js");
+    openAiCompatMod = await import("../src/gateway/providers/openai_compat_provider.js");
+    plannerMod = await import("../src/graph/planner.js");
 } catch (err) {
     console.warn(`⚠️ Skipping LLM/MCP module imports (${err.code || err.message}). Run 'npm install' for full suite.`);
 }
@@ -400,5 +406,463 @@ describe("7. Live HTTP Server Integration (requires LIVE_API_URL)", { skip: !LIV
             body: JSON.stringify({ resume: { approved: true } }),
         });
         assert.equal(res.status, 400);
+    });
+});
+
+// ============================================================================
+// 8. MODEL GATEWAY SYSTEM (Routing, Failover, Circuit Breaker, Cache & Metrics)
+// ============================================================================
+describe("8. Model Gateway System", { skip: !gatewayMod }, () => {
+    it("8.1 Parses provider:model specs and sanitizes OpenAI-compatible options", () => {
+        const { parseModelSpec } = gatewayMod;
+        const { sanitizeOpenAIOptions } = openAiCompatMod;
+
+        assert.deepEqual(parseModelSpec("groq:llama-3.3-70b-versatile"), {
+            provider: "groq",
+            model: "llama-3.3-70b-versatile",
+        });
+        assert.deepEqual(parseModelSpec("openrouter:google/gemini-2.5-flash"), {
+            provider: "openrouter",
+            model: "google/gemini-2.5-flash",
+        });
+        assert.deepEqual(parseModelSpec("gpt-4o-mini"), {
+            provider: "openai",
+            model: "gpt-4o-mini",
+        });
+
+        const cleaned = sanitizeOpenAIOptions({
+            temperature: 0.2,
+            max_tokens: 512,
+            malicious_option: "drop_me",
+            stream: true,
+        });
+        assert.deepEqual(cleaned, { temperature: 0.2, max_tokens: 512 });
+    });
+
+    it("8.2 Automatically fails over from a 429 primary provider to a healthy backup provider and logs metrics", async () => {
+        const gw = new gatewayMod.ModelGateway({
+            failureThreshold: 3,
+            retryDelayMs: 0,
+            dataDir: "/tmp/jobprepared_gw_test",
+        });
+
+        let primaryCalls = 0;
+        let backupCalls = 0;
+
+        gw.providers.clear();
+        gw.registerProvider("primary_mock", {
+            name: "primary_mock",
+            supportsMultimodal: true,
+            supportsTools: true,
+            isConfigured: () => true,
+            listModels: () => ["p-model"],
+            async generate() {
+                primaryCalls++;
+                throw new Error("429 RESOURCE_EXHAUSTED: Free tier RPM exceeded");
+            },
+        });
+        gw.registerProvider("backup_mock", {
+            name: "backup_mock",
+            supportsMultimodal: false,
+            supportsTools: true,
+            isConfigured: () => true,
+            listModels: () => ["b-model"],
+            async generate({ prompt }) {
+                backupCalls++;
+                return {
+                    provider: "backup_mock",
+                    model: "b-model",
+                    text: JSON.stringify({ ok: true, echoed: prompt }),
+                    toolCalls: [],
+                    usage: { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 },
+                };
+            },
+        });
+
+        const prevPrimary = process.env.MODEL_GATEWAY_PRIMARY;
+        process.env.MODEL_GATEWAY_PRIMARY = "primary_mock:p-model";
+        try {
+            const res = await gw.generateJSON({
+                tier: "structured",
+                model: "primary_mock:p-model",
+                prompt: "extract skills",
+                validate: (d) => d.ok === true,
+            });
+            assert.equal(res.provider, "backup_mock");
+            assert.equal(res.failover_from, "primary_mock:p-model");
+            assert.equal(res.data.echoed, "extract skills");
+            assert.ok(primaryCalls >= 1 && backupCalls === 1);
+
+            const status = gw.getStatus();
+            assert.equal(status.metrics.failover_count, 1);
+            assert.equal(status.metrics.total_tokens, 18);
+        } finally {
+            if (prevPrimary === undefined) delete process.env.MODEL_GATEWAY_PRIMARY;
+            else process.env.MODEL_GATEWAY_PRIMARY = prevPrimary;
+        }
+    });
+
+    it("8.3 Circuit breaker trips OPEN after consecutive failures and skips unhealthy provider", async () => {
+        const gw = new gatewayMod.ModelGateway({
+            failureThreshold: 2,
+            cooldownMs: 60_000,
+            retryDelayMs: 0,
+            dataDir: "/tmp/jobprepared_gw_test",
+        });
+
+        let brokenCalls = 0;
+        gw.providers.clear();
+        gw.registerProvider("broken_prov", {
+            name: "broken_prov",
+            supportsMultimodal: false,
+            supportsTools: false,
+            isConfigured: () => true,
+            listModels: () => ["m1"],
+            async generate() {
+                brokenCalls++;
+                throw new Error("500 upstream crash");
+            },
+        });
+        gw.registerProvider("healthy_prov", {
+            name: "healthy_prov",
+            supportsMultimodal: false,
+            supportsTools: false,
+            isConfigured: () => true,
+            listModels: () => ["m2"],
+            async generate() {
+                return { provider: "healthy_prov", model: "m2", text: "recovered response", usage: {} };
+            },
+        });
+
+        await gw.generateText({ model: "broken_prov:m1", prompt: "call 1" });
+        await gw.generateText({ model: "broken_prov:m1", prompt: "call 2" });
+
+        const snap = gw.getStatus().circuit_breakers["broken_prov:m1"];
+        assert.equal(snap.state, "OPEN", "Circuit breaker must trip OPEN after 2 failures");
+
+        const callsBeforeThird = brokenCalls;
+        const third = await gw.generateText({ model: "broken_prov:m1", prompt: "call 3" });
+        assert.equal(third.text, "recovered response");
+        assert.equal(brokenCalls, callsBeforeThird, "OPEN circuit breaker must skip broken_prov completely");
+    });
+
+    it("8.4 Deterministic LRU cache serves repeated cacheable requests with 0 extra provider calls", async () => {
+        const gw = new gatewayMod.ModelGateway({
+            retryDelayMs: 0,
+            dataDir: "/tmp/jobprepared_gw_test",
+        });
+
+        let providerInvocations = 0;
+        gw.providers.clear();
+        gw.registerProvider("fast_mock", {
+            name: "fast_mock",
+            supportsMultimodal: false,
+            supportsTools: false,
+            isConfigured: () => true,
+            listModels: () => ["fast-1"],
+            async generate() {
+                providerInvocations++;
+                return { provider: "fast_mock", model: "fast-1", text: "optimized query 2026", usage: {} };
+            },
+        });
+
+        const r1 = await gw.generateText({
+            tier: "fast",
+            model: "fast_mock:fast-1",
+            prompt: "backend salary bangladesh",
+            cacheable: true,
+        });
+        const r2 = await gw.generateText({
+            tier: "fast",
+            model: "fast_mock:fast-1",
+            prompt: "backend salary bangladesh",
+            cacheable: true,
+        });
+
+        assert.equal(r1.cached, false);
+        assert.equal(r2.cached, true);
+        assert.equal(providerInvocations, 1, "Second identical cacheable prompt must hit LRU cache");
+    });
+
+    it("8.5 Multimodal PDF failover swaps to fallbackTextPrompt when failing over to a text-only provider", async () => {
+        const gw = new gatewayMod.ModelGateway({
+            retryDelayMs: 0,
+            dataDir: "/tmp/jobprepared_gw_test",
+        });
+
+        let receivedByBackup = null;
+        gw.providers.clear();
+        gw.registerProvider("mm_primary", {
+            name: "mm_primary",
+            supportsMultimodal: true,
+            supportsTools: true,
+            isConfigured: () => true,
+            listModels: () => ["pdf-v1"],
+            async generate() {
+                throw new Error("503 UNAVAILABLE");
+            },
+        });
+        gw.registerProvider("text_backup", {
+            name: "text_backup",
+            supportsMultimodal: false,
+            supportsTools: true,
+            isConfigured: () => true,
+            listModels: () => ["txt-v1"],
+            async generate({ prompt, mediaParts }) {
+                receivedByBackup = { prompt, mediaCount: (mediaParts || []).length };
+                return {
+                    provider: "text_backup",
+                    model: "txt-v1",
+                    text: JSON.stringify({ full_name: "Nabil Hasan" }),
+                    usage: {},
+                };
+            },
+        });
+
+        const res = await gw.generateJSON({
+            tier: "multimodal",
+            model: "mm_primary:pdf-v1",
+            prompt: "Analyze attached PDF inlineData",
+            mediaParts: [{ inlineData: { mimeType: "application/pdf", data: "JVBERi0xLjQ=" } }],
+            fallbackTextPrompt: "Extracted PDF text: Nabil Hasan - Python, FastAPI",
+        });
+
+        assert.equal(res.data.full_name, "Nabil Hasan");
+        assert.equal(receivedByBackup.mediaCount, 0);
+        assert.ok(receivedByBackup.prompt.includes("Extracted PDF text: Nabil Hasan"));
+    });
+});
+
+// ============================================================================
+// 9. PLAN -> VALIDATE -> EXECUTE -> EVALUATE -> REPLAN (BACKTRACK) SYSTEM
+// ============================================================================
+describe("9. Agentic Planner, Validator & Backtracking", { skip: !plannerMod }, () => {
+    it("9.1 Generates and validates a multi-step plan for a compound career request", async () => {
+        const { generatePlan, validatePlan } = plannerMod;
+        const state = {
+            user_id: TEST_USER_ID,
+            user_query: "Find matching AI jobs, check my skill gaps, and build a study plan",
+            merged_profile: {
+                full_name: "Nabil",
+                all_technical_skills: ["Python", "Node.js", "LangGraph"],
+                target_roles: ["AI Engineer"],
+            },
+            matched_jobs: [],
+            skill_gaps: null,
+        };
+
+        const plan = await generatePlan(state, { useLLM: false });
+        assert.deepEqual(
+            plan.steps.map((s) => `${s.worker}/${s.sub_task}`),
+            ["jobs/job_search", "jobs/gap_find", "jobs/study_plan"]
+        );
+
+        const validation = validatePlan(plan, state);
+        assert.equal(validation.valid, true, `Expected valid plan, got errors: ${validation.errors.join(", ")}`);
+    });
+
+    it("9.2 Plan Validator rejects policy violations, invalid workers, duplicate steps, and missing preconditions", () => {
+        const { validatePlan } = plannerMod;
+
+        // Policy violation: direct send_message in plan
+        const badPolicy = validatePlan(
+            { goal: "spam hr", steps: [{ id: "s1", worker: "send_message", sub_task: "send_message" }] },
+            {}
+        );
+        assert.equal(badPolicy.valid, false);
+        assert.ok(badPolicy.errors.some((e) => /Policy violation/i.test(e)));
+
+        // Missing precondition: study_plan without prior gap_find/jd_gap/jobs
+        const badPrecond = validatePlan(
+            { goal: "study", steps: [{ id: "s1", worker: "jobs", sub_task: "study_plan" }] },
+            { matched_jobs: [], skill_gaps: null }
+        );
+        assert.equal(badPrecond.valid, false);
+        assert.ok(badPrecond.errors.some((e) => /requires prior/i.test(e)));
+
+        // Missing precondition: outreach without matched jobs or prior job_search
+        const badOutreach = validatePlan(
+            { goal: "reach out", steps: [{ id: "s1", worker: "outreach", sub_task: "outreach" }] },
+            { matched_jobs: [] }
+        );
+        assert.equal(badOutreach.valid, false);
+        assert.ok(badOutreach.errors.some((e) => /requires matched jobs/i.test(e)));
+
+        // Duplicate consecutive steps
+        const dupSteps = validatePlan(
+            {
+                goal: "search twice",
+                steps: [
+                    { id: "s1", worker: "jobs", sub_task: "job_search" },
+                    { id: "s2", worker: "jobs", sub_task: "job_search" },
+                ],
+            },
+            {}
+        );
+        assert.equal(dupSteps.valid, false);
+        assert.ok(dupSteps.errors.some((e) => /Duplicate consecutive/i.test(e)));
+    });
+
+    it("9.3 Goal Evaluator advances multi-step plans, backtracks on error/low alignment, and stops after MAX_REPLANS", () => {
+        const { evaluateStepOutcome, MAX_REPLANS } = plannerMod;
+
+        // Advances to step 2 when step 1 succeeds in a 2-step plan
+        const advance = evaluateStepOutcome({
+            plan: [
+                { id: "s1", worker: "jobs", sub_task: "job_search" },
+                { id: "s2", worker: "jobs", sub_task: "gap_find" },
+            ],
+            current_step_index: 0,
+            active_worker: "jobs",
+            sub_task: "job_search",
+            last_status: "success",
+            matched_jobs: [{ job_id: "1", cv_match_pct: 85 }],
+            step_count: 1,
+            replan_count: 0,
+        });
+        assert.equal(advance.decision, "next_step");
+        assert.equal(advance.next_step_index, 1);
+
+        // Triggers backtrack replan on worker error while replan_count < MAX_REPLANS
+        const backtrackErr = evaluateStepOutcome({
+            plan: [{ id: "s1", worker: "jobs", sub_task: "job_search" }],
+            current_step_index: 0,
+            active_worker: "jobs",
+            sub_task: "job_search",
+            last_status: "error",
+            last_error: "LinkedIn rate limited",
+            step_count: 1,
+            replan_count: 0,
+        });
+        assert.equal(backtrackErr.decision, "replan");
+        assert.ok(backtrackErr.replan_reason.includes("LinkedIn rate limited"));
+
+        // Triggers backtrack replan when jobs have poor goal alignment (< 48% avg)
+        const lowAlign = evaluateStepOutcome({
+            plan: [{ id: "s1", worker: "jobs", sub_task: "job_search" }],
+            current_step_index: 0,
+            active_worker: "jobs",
+            sub_task: "job_search",
+            last_status: "success",
+            matched_jobs: [{ job_id: "1", cv_match_pct: 42 }, { job_id: "2", cv_match_pct: 44 }],
+            step_count: 1,
+            replan_count: 0,
+        });
+        assert.equal(lowAlign.decision, "replan");
+        assert.ok(lowAlign.replan_reason.includes("Goal alignment low"));
+
+        // Exhausting MAX_REPLANS routes safely to error_reply
+        const exhausted = evaluateStepOutcome({
+            plan: [{ id: "s1", worker: "jobs", sub_task: "job_search" }],
+            current_step_index: 0,
+            active_worker: "jobs",
+            sub_task: "job_search",
+            last_status: "error",
+            last_error: "Still failing",
+            step_count: 3,
+            replan_count: MAX_REPLANS,
+        });
+        assert.equal(exhausted.decision, "error_reply");
+    });
+
+    it("9.4 Backtracking replanner switches strategy when a LinkedIn job URL is unreachable", async () => {
+        const { generatePlan, validatePlan } = plannerMod;
+        const replanned = await generatePlan(
+            {
+                user_id: TEST_USER_ID,
+                user_query: "https://www.linkedin.com/jobs/view/4445960483/ find gap",
+                replan_reason: "LinkedIn job URL unreachable or expired",
+                replan_count: 1,
+            },
+            { useLLM: false }
+        );
+        assert.equal(replanned.steps[0].worker, "research");
+        assert.equal(replanned.steps[0].sub_task, "web_search");
+        assert.equal(validatePlan(replanned, {}).valid, true);
+    });
+
+    it("9.5 Goal Identifier extracts structured objective, real-world constraints, and verifiable success_criteria", async () => {
+        const { extractGoalSpec } = plannerMod;
+        const spec = await extractGoalSpec(
+            {
+                user_query:
+                    "Find top 3 remote senior full-time Python AI jobs at Pathao posted this week with easy apply above $80k no PHP and build a 2 week study plan in Bangla",
+            },
+            { useLLM: false }
+        );
+        assert.equal(spec.constraints.job_count, 3);
+        assert.equal(spec.constraints.work_type, "remote");
+        assert.equal(spec.constraints.experience_level, "senior");
+        assert.equal(spec.constraints.employment_type, "full-time");
+        assert.ok(spec.constraints.required_keywords.includes("Python"));
+        assert.ok(spec.constraints.required_keywords.includes("AI"));
+        assert.ok(spec.constraints.excluded_keywords.includes("PHP"));
+        assert.ok(spec.constraints.target_companies.includes("Pathao"));
+        assert.equal(spec.constraints.posted_within, "week");
+        assert.equal(spec.constraints.easy_apply_only, true);
+        assert.equal(spec.constraints.salary_min, "$80k");
+        assert.equal(spec.constraints.study_duration_weeks, 2);
+        assert.equal(spec.constraints.language, "bn");
+        assert.equal(spec.success_criteria.needs_jobs, true);
+        assert.equal(spec.success_criteria.needs_study_plan, true);
+    });
+
+    it("9.6 Goal Evaluator stops early once all GoalSpec criteria are met and replans if criteria remain unsatisfied", async () => {
+        const { extractGoalSpec, checkGoalSatisfaction, evaluateStepOutcome } = plannerMod;
+        const spec = await extractGoalSpec(
+            { user_query: "Find top 3 remote Python AI jobs and check my skill gaps" },
+            { useLLM: false }
+        );
+
+        // After Step 1 (jobs found, but skill_gaps still missing) -> NOT satisfied yet, continue to next_step
+        const afterStep1 = evaluateStepOutcome({
+            goal_spec: spec,
+            plan: [
+                { id: "s1", worker: "jobs", sub_task: "job_search" },
+                { id: "s2", worker: "jobs", sub_task: "gap_find" },
+                { id: "s3", worker: "research", sub_task: "web_search" }, // extra unnecessary step
+            ],
+            current_step_index: 0,
+            active_worker: "jobs",
+            sub_task: "job_search",
+            last_status: "success",
+            merged_profile: { full_name: "Nabil", all_technical_skills: ["Python", "AI"] },
+            matched_jobs: [{ job_id: "1", title: "Remote Python AI Engineer", location: "Remote", cv_match_pct: 90 }],
+            skill_gaps: null,
+            step_count: 1,
+            replan_count: 0,
+        });
+        assert.equal(afterStep1.decision, "next_step");
+        assert.ok(afterStep1.missing_criteria.includes("needs_skill_gaps"));
+
+        // After Step 2 (skill_gaps now computed) -> ALL criteria satisfied -> STOP EARLY (skip unnecessary Step 3!)
+        const afterStep2 = evaluateStepOutcome({
+            goal_spec: spec,
+            plan: [
+                { id: "s1", worker: "jobs", sub_task: "job_search" },
+                { id: "s2", worker: "jobs", sub_task: "gap_find" },
+                { id: "s3", worker: "research", sub_task: "web_search" },
+            ],
+            current_step_index: 1,
+            active_worker: "jobs",
+            sub_task: "gap_find",
+            last_status: "success",
+            merged_profile: { full_name: "Nabil", all_technical_skills: ["Python", "AI"] },
+            matched_jobs: [{ job_id: "1", title: "Remote Python AI Engineer", location: "Remote", cv_match_pct: 90 }],
+            skill_gaps: { coverage_pct: 80, matched_skills: ["Python"], top_missing_skills: [] },
+            step_count: 2,
+            replan_count: 0,
+        });
+        assert.equal(afterStep2.decision, "respond", "Must stop early once all GoalSpec criteria are satisfied");
+        assert.equal(afterStep2.goal_achieved, true);
+
+        // If plan ends with unsatisfied constraint (asked for Remote, got only Dhaka onsite) -> triggers replan!
+        const checkConstraint = checkGoalSatisfaction(spec, {
+            merged_profile: { full_name: "Nabil", all_technical_skills: ["Python"] },
+            matched_jobs: [{ job_id: "2", title: "Backend Dev", location: "Dhaka, Bangladesh", cv_match_pct: 80 }],
+            skill_gaps: { coverage_pct: 80, matched_skills: ["Python"], top_missing_skills: [] },
+        });
+        assert.equal(checkConstraint.satisfied, false);
+        assert.ok(checkConstraint.constraint_gaps.length === 1);
     });
 });
