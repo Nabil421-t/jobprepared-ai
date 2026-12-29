@@ -41,12 +41,16 @@ let orchestrator = null;
 let gatewayMod = null;
 let openAiCompatMod = null;
 let plannerMod = null;
+let memoryManagerMod = null;
+let memoryScoringMod = null;
 try {
     stateTools = await import("../src/graph/state_tools.js");
     orchestrator = await import("../src/graph/career_graph.js");
     gatewayMod = await import("../src/gateway/model_gateway.js");
     openAiCompatMod = await import("../src/gateway/providers/openai_compat_provider.js");
     plannerMod = await import("../src/graph/planner.js");
+    memoryManagerMod = await import("../src/memory/memory_manager.js");
+    memoryScoringMod = await import("../src/memory/scoring.js");
 } catch (err) {
     console.warn(`⚠️ Skipping LLM/MCP module imports (${err.code || err.message}). Run 'npm install' for full suite.`);
 }
@@ -864,5 +868,110 @@ describe("9. Agentic Planner, Validator & Backtracking", { skip: !plannerMod }, 
         });
         assert.equal(checkConstraint.satisfied, false);
         assert.ok(checkConstraint.constraint_gaps.length === 1);
+    });
+});
+
+// ============================================================================
+// 10. INTELLIGENT MEMORY MANAGEMENT (Scoring, Deduplication, Promotion & Recall)
+// ============================================================================
+describe("10. Intelligent Memory Management", { skip: !memoryManagerMod || !memoryScoringMod }, () => {
+    it("10.1 Career-aware importance scoring ranks high-signal career facts above small talk", () => {
+        const { scoreImportance } = memoryScoringMod;
+        const high = scoreImportance(
+            "Candidate prefers remote Python AI roles above $80k, exclude PHP; missing Kubernetes skill gap",
+            { category: "skill_gap" }
+        );
+        const low = scoreImportance("hello there", { category: "general" });
+        assert.ok(high >= 0.7, `Expected high career importance >= 0.7, got ${high}`);
+        assert.ok(low < 0.3, `Expected low small-talk importance < 0.3, got ${low}`);
+        assert.ok(high > low);
+    });
+
+    it("10.2 LTM cosine-similarity deduplication skips near-duplicates while storing distinct memories", () => {
+        const { MemoryManager } = memoryManagerMod;
+        const tmpFile = `/tmp/jp_ltm_dedup_${Date.now()}.json`;
+        const mm = new MemoryManager({ ltmFilePath: tmpFile, deduplicationThreshold: 0.85 });
+
+        const id1 = mm.addLongTerm({
+            userId: TEST_USER_ID,
+            text: "User prefers remote Python FastAPI backend engineering roles above $80k",
+            category: "preference",
+        });
+        const idDup = mm.addLongTerm({
+            userId: TEST_USER_ID,
+            text: "User prefers remote Python FastAPI backend engineering roles above $80k",
+            category: "preference",
+        });
+        const idDistinct = mm.addLongTerm({
+            userId: TEST_USER_ID,
+            text: "Skill gap analysis found missing Kubernetes and Terraform for DevOps target role",
+            category: "skill_gap",
+        });
+
+        assert.ok(id1, "First entry must be stored");
+        assert.equal(idDup, null, "Exact/near-duplicate entry must be deduplicated");
+        assert.ok(idDistinct, "Distinct career memory must be stored");
+        assert.equal(mm.getTopMemories(TEST_USER_ID, 10).length, 2);
+        mm.clearUserLongTerm(TEST_USER_ID);
+    });
+
+    it("10.3 Unified recall() combines STM + semantic LTM and triggers lifecycle hooks", () => {
+        const { MemoryManager } = memoryManagerMod;
+        const tmpFile = `/tmp/jp_ltm_recall_${Date.now()}.json`;
+        const hooks = { added: 0, recalled: 0 };
+        const mm = new MemoryManager({
+            ltmFilePath: tmpFile,
+            onMemoryAdd: () => { hooks.added += 1; },
+            onMemoryRecall: () => { hooks.recalled += 1; },
+        });
+
+        mm.setShortTerm(TEST_SESSION_ID, "pref", "Looking for remote Python AI jobs in 2026", {
+            category: "preference",
+        });
+        mm.addLongTerm({
+            userId: TEST_USER_ID,
+            text: "Candidate skill gap for AI Engineer: missing LangSmith evaluation and Kubernetes",
+            category: "skill_gap",
+        });
+
+        const results = mm.recall({
+            userId: TEST_USER_ID,
+            sessionId: TEST_SESSION_ID,
+            query: "Python AI Engineer skill gap",
+            topK: 5,
+        });
+
+        assert.ok(results.length >= 2, "Recall must return both STM and semantic LTM entries");
+        assert.ok(results.some((r) => r.source === "short_term"));
+        assert.ok(results.some((r) => r.source === "long_term"));
+        assert.equal(hooks.added, 2);
+        assert.equal(hooks.recalled, 1);
+        mm.clearUserLongTerm(TEST_USER_ID);
+    });
+
+    it("10.4 promoteStmToLtm() promotes high-importance session context into persistent LTM", () => {
+        const { MemoryManager } = memoryManagerMod;
+        const tmpFile = `/tmp/jp_ltm_promote_${Date.now()}.json`;
+        let promotedEvent = null;
+        const mm = new MemoryManager({
+            ltmFilePath: tmpFile,
+            onStmPromote: (evt) => { promotedEvent = evt; },
+        });
+
+        mm.setShortTerm("sess_promote", "goal", "Urgent: need remote senior Python AI role and 2-week Kubernetes study plan", {
+            category: "preference",
+        });
+
+        const ltmId = mm.promoteStmToLtm({
+            sessionId: "sess_promote",
+            userId: TEST_USER_ID,
+            minImportance: 0.35,
+            clearAfterPromote: true,
+        });
+
+        assert.ok(ltmId, "High-importance STM session must be promoted to LTM");
+        assert.ok(promotedEvent && promotedEvent.ltm_id === ltmId);
+        assert.deepEqual(mm.getAllShortTerm("sess_promote"), {}, "STM cleared after promotion");
+        mm.clearUserLongTerm(TEST_USER_ID);
     });
 });

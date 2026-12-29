@@ -69,6 +69,10 @@ import {
     clearLongTermProfile,
     getCompactMemoryContext,
     buildCVProfileFromLongTermMemory,
+    recordCareerMemory,
+    recallRelevantMemories,
+    getTopCareerMemories,
+    promoteSessionMemory,
 } from "../memory/memory_layer.js";
 import {
     buildSendIdempotencyKey,
@@ -1558,6 +1562,52 @@ export const runAutoReActOrchestrator = withLangSmithTrace(
             jobsFound: st.matched_jobs || [],
         });
 
+        // Intelligent Memory Persistence: score & deduplicate high-signal career facts into LTM
+        if (st.skill_gaps?.top_missing_skills?.length) {
+            const topGaps = st.skill_gaps.top_missing_skills.slice(0, 5).map((m) => m.skill).join(", ");
+            recordCareerMemory({
+                userId,
+                sessionId,
+                category: "skill_gap",
+                text: `Skill gap analysis (${st.skill_gaps.coverage_pct}% coverage for ${st.parsed_jd?.title || st.merged_profile?.target_roles?.[0] || "target role"}): missing ${topGaps}.`,
+                metadata: { coverage_pct: st.skill_gaps.coverage_pct },
+            });
+        }
+        if (st.improvement_plan?.strategy_summary) {
+            recordCareerMemory({
+                userId,
+                sessionId,
+                category: "study_plan",
+                text: `${st.improvement_plan.estimated_weeks}-week study plan for ${st.improvement_plan.target_role}: ${st.improvement_plan.strategy_summary}`,
+            });
+        }
+        if (st.goal_spec?.constraints) {
+            const c = st.goal_spec.constraints;
+            const prefBits = [];
+            if (c.work_type) prefBits.push(`work_type=${c.work_type}`);
+            if (c.location) prefBits.push(`location=${c.location}`);
+            if (c.salary_min) prefBits.push(`salary_min=${c.salary_min}`);
+            if (c.excluded_keywords?.length) prefBits.push(`exclude=${c.excluded_keywords.join(",")}`);
+            if (c.target_companies?.length) prefBits.push(`companies=${c.target_companies.join(",")}`);
+            if (prefBits.length > 0) {
+                recordCareerMemory({
+                    userId,
+                    sessionId,
+                    category: "preference",
+                    text: `User job search preferences: ${prefBits.join("; ")}.`,
+                });
+            }
+        }
+        if (st.hr_message_sent && st.hr_message_draft) {
+            recordCareerMemory({
+                userId,
+                sessionId,
+                category: "outreach",
+                text: `Sent HR outreach to ${st.hr_message_draft.recipient_name} (@${st.hr_message_draft.recipient_username}) at ${st.hr_message_draft.company} for ${st.hr_message_draft.job_title}.`,
+                importance: 0.85,
+            });
+        }
+
         const totalMs = Date.now() - startTime;
         const matchedJobs = st.matched_jobs || [];
 
@@ -1651,7 +1701,24 @@ router.get("/memory", (req, res) => {
         compact_context: getCompactMemoryContext(userId, sessionId),
         short_term: getShortTermMemory(sessionId),
         long_term: getLongTermProfile(userId),
+        top_memories: getTopCareerMemories(userId, 10),
     });
+});
+
+router.get("/memory/recall", (req, res) => {
+    const userId = req.query.userId || req.query.user_id || "default_user";
+    const sessionId = req.query.sessionId || req.query.session_id || null;
+    const query = String(req.query.query || req.query.q || "").trim();
+    const category = req.query.category || null;
+    const topK = Math.min(20, Math.max(1, Number(req.query.topK || req.query.top_k || 5)));
+    const memories = recallRelevantMemories({ userId, query, sessionId, category, topK });
+    res.json({ success: true, user_id: userId, query, count: memories.length, memories });
+});
+
+router.post("/memory/promote", (req, res) => {
+    const { user_id, userId = user_id || "default_user", session_id, sessionId = session_id || "default_session", min_importance = 0.35 } = req.body || {};
+    const promotedId = promoteSessionMemory({ sessionId, userId, minImportance: Number(min_importance) });
+    res.json({ success: true, promoted: Boolean(promotedId), ltm_id: promotedId });
 });
 
 router.post("/memory/interests", (req, res) => {

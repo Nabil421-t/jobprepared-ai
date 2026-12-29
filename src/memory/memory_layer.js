@@ -17,6 +17,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { memoryManager } from "./memory_manager.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -143,12 +144,22 @@ export function addShortTermTurn(
 
     existing.lastActiveAt = Date.now();
     shortTermStore.set(sid, existing);
+
+    // Mirror into TTL ShortTermMemory for unified `recall()` & STM -> LTM promotion
+    if (userIntention) {
+        memoryManager.setShortTerm(sid, `turn_${Date.now()}`, `${truncate(userIntention, 140)} -> ${outcome}`, {
+            category: route === "web_search" ? "research" : "general",
+            metadata: { route },
+        });
+    }
+
     return getShortTermMemory(sid);
 }
 
 export function clearShortTermMemory(sessionId = "default_session") {
     const sid = String(sessionId || "default_session");
     shortTermStore.delete(sid);
+    memoryManager.clearShortTerm(sid);
     return { cleared: true, scope: "short_term", session_id: sid };
 }
 
@@ -293,6 +304,20 @@ export function saveLongTermProfile(
 
     store[uid] = updated;
     writeLongTermStore(store);
+
+    // Also store a high-importance deduplicated profile memory entry in MemoryManager
+    if (updated.profile_summary) {
+        memoryManager.addLongTerm({
+            userId: uid,
+            text: updated.profile_summary,
+            category: "profile",
+            importance: 0.9,
+            metadata: {
+                skills_count: skills.length,
+                target_roles: target_roles.slice(0, 3),
+            },
+        });
+    }
     return updated;
 }
 
@@ -360,7 +385,55 @@ export function clearLongTermProfile(userId = "default_user") {
     const store = readLongTermStore();
     delete store[uid];
     writeLongTermStore(store);
+    memoryManager.clearUserLongTerm(uid);
     return { cleared: true, scope: "long_term", user_id: uid };
+}
+
+/**
+ * Store a scored, deduplicated career memory entry (skill gap, preference, study plan, outreach, research)
+ */
+export function recordCareerMemory({
+    userId = "default_user",
+    sessionId = null,
+    text = "",
+    category = "general",
+    metadata = {},
+    importance = null,
+}) {
+    const clean = String(text || "").trim();
+    if (!clean) return null;
+    if (sessionId) {
+        memoryManager.setShortTerm(sessionId, `${category}_${Date.now()}`, clean, { category, metadata });
+    }
+    return memoryManager.addLongTerm({
+        userId,
+        text: clean,
+        category,
+        metadata,
+        importance,
+        conversationId: sessionId,
+    });
+}
+
+/**
+ * Unified STM + semantic LTM recall for any user query
+ */
+export function recallRelevantMemories({
+    userId = "default_user",
+    query = "",
+    sessionId = null,
+    category = null,
+    topK = 5,
+}) {
+    return memoryManager.recall({ userId, query, sessionId, category, topK });
+}
+
+export function getTopCareerMemories(userId = "default_user", limit = 10) {
+    return memoryManager.getTopMemories(userId, limit);
+}
+
+export function promoteSessionMemory({ sessionId, userId = "default_user", minImportance = 0.35 }) {
+    return memoryManager.promoteStmToLtm({ sessionId, userId, minImportance });
 }
 
 /**

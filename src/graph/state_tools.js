@@ -22,7 +22,7 @@ dotenv.config({ path: path.join(__dirname, "..", "..", "..", ".env") });
 import { updateGraphState } from "./graph_state.js";
 import { runLinkedInMCPAgent } from "../agents/cv_linkedin_pipeline.js";
 import { getLinkedInMCPClient } from "../mcp/mcp_client.js";
-import { getLongTermProfile } from "../memory/memory_layer.js";
+import { getLongTermProfile, recallRelevantMemories } from "../memory/memory_layer.js";
 import { runDualModeWebSearchAgent } from "../agents/web_search_agent.js";
 import { modelGateway } from "../gateway/model_gateway.js";
 import {
@@ -673,11 +673,23 @@ export async function sendMessageTool(state) {
 
 export async function ragWebSearchTool(state, { userId = "default_user", mode = "auto" } = {}) {
     const savedMemory = getLongTermProfile(userId);
-    const local_memory_context = savedMemory
+    const recalledMemories = recallRelevantMemories({
+        userId,
+        query: state.user_query,
+        sessionId: state.session_id || null,
+        topK: 3,
+    });
+    const local_memory_context = savedMemory || recalledMemories.length > 0
         ? {
-              profile_summary: savedMemory.profile_summary,
-              skills: savedMemory.skills,
-              interests: savedMemory.interests,
+              profile_summary: savedMemory?.profile_summary || "",
+              skills: savedMemory?.skills || [],
+              interests: savedMemory?.interests || [],
+              recalled_memories: recalledMemories.map((m) => ({
+                  category: m.category,
+                  source: m.source,
+                  importance: m.importance,
+                  text: m.text,
+              })),
           }
         : null;
 
